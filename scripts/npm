@@ -1,0 +1,10 @@
+#!/bin/sh
+# Runs npm in the project's Node.js version through Docker, for machines without Node.js.
+# Extra docker options can be passed in VP_DOCKER_ARGS.
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+# shellcheck disable=SC2086
+exec docker run --rm --init --user "$(id -u):$(id -g)" \
+  -e HOME=/tmp -e npm_config_cache=/npm-cache -e npm_config_update_notifier=false \
+  -v "$root:/app" -v "${XDG_CACHE_HOME:-$HOME/.cache}/vacday-plan-npm:/npm-cache" -w /app \
+  ${VP_DOCKER_ARGS:-} "node:$(cat "$root/.nvmrc")-alpine" npm "$@"

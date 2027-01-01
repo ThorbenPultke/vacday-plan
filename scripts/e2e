@@ -1,0 +1,10 @@
+#!/bin/sh
+# Runs the browser tests in Playwright's own image against a running app.
+# They DELETE ALL DATA of the app in E2E_BASE_URL. Extra arguments go to Playwright.
+set -eu
+: "${E2E_BASE_URL:?Set it to the address of an app with disposable data}"
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+version=$(sed -n 's/.*"@playwright\/test": "\([0-9.]*\)".*/\1/p' "$root/package.json")
+exec docker run --rm --init --network host --ipc host --user "$(id -u):$(id -g)" -e HOME=/tmp \
+  -e E2E_BASE_URL -v "$root:/app" -w /app \
+  "mcr.microsoft.com/playwright:v$version-noble" npx playwright test "$@"

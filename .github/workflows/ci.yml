@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        script: ['lint', 'format:check', 'typecheck', 'test']
+    name: ${{ matrix.script }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: npm ci --ignore-scripts
+      - run: npm run ${{ matrix.script }}
+
+  stack:
+    runs-on: ubuntu-latest
+    env:
+      COMPOSE_FILE: deploy/compose.yml:deploy/compose.build.yml
+      E2E_BASE_URL: http://127.0.0.1:8090
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose up --build --detach --wait --wait-timeout 120
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: npm ci --ignore-scripts
+      - run: ./scripts/e2e
+      - if: failure()
+        run: docker compose logs

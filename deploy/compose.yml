@@ -1,0 +1,20 @@
+name: vacday-plan
+
+services:
+  app:
+    image: ghcr.io/thorbenpultke/vacday-plan:${VACDAY_VERSION:-latest}
+    restart: unless-stopped
+    init: true
+    environment:
+      VACDAY_HOSTS: ${VACDAY_HOSTS:-localhost,127.0.0.1}
+    ports:
+      - '${VACDAY_BIND:-127.0.0.1}:${VACDAY_PORT:-8090}:3000'
+    volumes:
+      - data:/data
+      - ${VACDAY_BACKUPS:-backups}:/backups
+    read_only: true
+    cap_drop: [ALL]
+
+volumes:
+  data:
+  backups:
