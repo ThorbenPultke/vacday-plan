@@ -1,0 +1,12 @@
+.git
+.github
+.cache
+docs
+e2e
+node_modules
+dist
+coverage
+test-results
+**/.env*
+**/*.test.ts
+**/*.sqlite*

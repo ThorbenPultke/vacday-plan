@@ -1,0 +1,8 @@
+# Builds the image from this checkout instead of pulling a release.
+services:
+  app:
+    image: vacday-plan:dev
+    build:
+      context: ..
+      args:
+        APP_VERSION: ${APP_VERSION:-dev}
