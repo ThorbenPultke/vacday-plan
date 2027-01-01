@@ -169,6 +169,8 @@ export function PeriodForm({ initial, id, state, onSave, onDelete }: Props) {
               </Pill>
               {input.people.includes(person.id) && (
                 <Pill
+                  small
+                  color={person.color}
                   checked={input.overtime.includes(person.id)}
                   onChange={() => set({ overtime: toggle(input.overtime, person.id) })}
                 >

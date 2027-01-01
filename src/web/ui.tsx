@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useId, useRef } from 'preact/hooks';
+import { useId, useLayoutEffect, useRef } from 'preact/hooks';
 import { t } from './i18n.ts';
 
 const paths = {
@@ -29,7 +29,8 @@ interface DialogProps {
 export function Dialog({ title, onClose, children }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
-  useEffect(() => ref.current?.showModal(), []);
+  // Before the next frame, so that nothing typed right after a click gets lost.
+  useLayoutEffect(() => ref.current?.showModal(), []);
   return (
     <dialog
       ref={ref}
@@ -56,12 +57,14 @@ interface PillProps {
   checked: boolean;
   onChange: (checked: boolean) => void;
   color?: number;
+  /** For an option of something else, less prominent than that. */
+  small?: boolean;
   children: ComponentChildren;
 }
 
 /** A checkbox in the shape of a pill, for picking some of a few things with one click each. */
-export const Pill = ({ checked, onChange, color, children }: PillProps) => (
-  <label class="pill" data-color={color}>
+export const Pill = ({ checked, onChange, color, small, children }: PillProps) => (
+  <label class={small ? 'pill small' : 'pill'} data-color={color}>
     <input type="checkbox" checked={checked} onChange={() => onChange(!checked)} />
     {children}
   </label>
