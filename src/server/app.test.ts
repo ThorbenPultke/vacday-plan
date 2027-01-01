@@ -15,6 +15,8 @@ import { Store } from './store.ts';
 const rules: YearRules = {
   days: 30,
   carryOver: 0,
+  extra: 0,
+  weeklyHours: 40,
   region: 'NW',
   workdays: [0, 1, 2, 3, 4],
   eves: 'half',
@@ -32,6 +34,7 @@ const trip: PeriodInput = {
   startHalf: false,
   endHalf: false,
   people: [1],
+  overtime: [],
 };
 
 let folder: string;
@@ -113,10 +116,10 @@ describe('people and periods', () => {
   it('keeps shared periods when a person is deleted', async () => {
     await send('POST', '/api/people', anna);
     await send('POST', '/api/people', { ...anna, name: 'Ben' });
-    await send('POST', '/api/periods', { ...trip, people: [1, 2] });
+    await send('POST', '/api/periods', { ...trip, people: [1, 2], overtime: [1, 2] });
     await send('POST', '/api/periods', { ...trip, start: '2027-09-01', end: '2027-09-02' });
     await send('DELETE', '/api/people/1');
-    expect((await state()).periods).toMatchObject([{ title: 'Sea', people: [2] }]);
+    expect((await state()).periods).toMatchObject([{ title: 'Sea', people: [2], overtime: [2] }]);
   });
 
   it.each([
@@ -124,6 +127,7 @@ describe('people and periods', () => {
     ['a day that does not exist', { end: '2027-02-30' }],
     ['a period of several years', { end: '2030-01-01' }],
     ['nobody', { people: [] }],
+    ['overtime of someone who does not take part', { overtime: [2] }],
     ['two halves on one day', { end: '2027-08-02', startHalf: true, endHalf: true }],
   ])('refuses a period with %s', async (_, change) => {
     await send('POST', '/api/people', anna);
@@ -136,6 +140,8 @@ describe('people and periods', () => {
     ['an unknown December rule', { years: { 2027: { ...rules, eves: 'x' } } }],
     ['no rules', { years: {} }],
     ['no working day', { years: { 2027: { ...rules, workdays: [] } } }],
+    ['no weekly hours', { years: { 2027: { ...rules, weeklyHours: 0 } } }],
+    ['negative special leave', { years: { 2027: { ...rules, extra: -1 } } }],
     ['a quarter of a vacation day', { years: { 2027: { ...rules, days: 30.25 } } }],
   ])('refuses a person with %s', async (_, change) => {
     expect((await send('POST', '/api/people', { ...anna, ...change })).status).toBe(400);

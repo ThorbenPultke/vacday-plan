@@ -2,6 +2,7 @@ import { daysBetween, weekdayOf, yearOf, type Day } from './dates.ts';
 import { holidaysOf, type Region } from './holidays.ts';
 
 export const DEFAULT_DAYS = 30;
+export const DEFAULT_WEEKLY_HOURS = 40;
 export const COLORS = 8;
 /** Longest period that can be planned, in days. */
 export const MAX_LENGTH = 366;
@@ -15,9 +16,13 @@ export interface YearRules {
   days: number;
   /** Days left over from the year before. */
   carryOver: number;
+  /** Special leave: more days, only in this year. */
+  extra: number;
   region: Region;
   /** Working days, 0 is Monday. */
   workdays: number[];
+  /** Spread evenly over the working days, to tell how much overtime a day off needs. */
+  weeklyHours: number;
   eves: EveRule;
 }
 
@@ -40,6 +45,8 @@ export interface PeriodInput {
   endHalf: boolean;
   /** IDs of the people who take these days off. */
   people: number[];
+  /** Those of them who use overtime instead of vacation days. */
+  overtime: number[];
 }
 
 export type Person = PersonInput & { id: number };
@@ -58,7 +65,7 @@ const EVE_COST: Record<EveRule, number> = { free: 0, half: 0.5, work: 1 };
 
 /**
  * The rules of one year. Years without an entry take over those of the closest year before them,
- * or else of the first year, but no leftover days.
+ * or else of the first year, but no leftover days and no special leave.
  */
 export function rulesOf({ years }: Years, year: number): YearRules {
   const exact = years[year];
@@ -68,7 +75,7 @@ export function rulesOf({ years }: Years, year: number): YearRules {
     .sort((a, b) => a - b);
   const source = years[known.findLast((other) => other < year) ?? known[0] ?? ''];
   if (!source) throw new Error('A person needs the rules of at least one year');
-  return { ...source, carryOver: 0 };
+  return { ...source, carryOver: 0, extra: 0 };
 }
 
 /** Changes the rules from one year on. What earlier years cost stays as it was. */
@@ -81,7 +88,7 @@ export function withRules({ years }: Years, year: number, rules: YearRules): Per
   return { ...earlier, ...years, [year]: rules };
 }
 
-/** Vacation days needed to have one whole day off: 0, 0.5 or 1. */
+/** Working days needed to have one whole day off: 0, 0.5 or 1. */
 export function costOfDay(day: Day, person: Years): number {
   const { workdays, region, eves } = rulesOf(person, yearOf(day));
   if (!workdays.includes(weekdayOf(day))) return 0;
@@ -89,31 +96,46 @@ export function costOfDay(day: Day, person: Years): number {
   return day.endsWith('-12-24') || day.endsWith('-12-31') ? EVE_COST[eves] : 1;
 }
 
-/** Vacation days that one day of a period costs. */
+/** Working days that one day of a period costs. */
 export function costInPeriod(day: Day, dates: Dates, person: Years): number {
   const half = (day === dates.start && dates.startHalf) || (day === dates.end && dates.endHalf);
   return Math.min(costOfDay(day, person), half ? 0.5 : 1);
 }
 
-/** Vacation days that a period costs, optionally only the part in one year. */
+const daysIn = (dates: Dates, year?: number) =>
+  daysBetween(dates.start, dates.end).filter((day) => year === undefined || yearOf(day) === year);
+
+/** Working days that a period costs, optionally only the part in one year. */
 export function costOf(dates: Dates, person: Years, year?: number): number {
-  return daysBetween(dates.start, dates.end)
-    .filter((day) => year === undefined || yearOf(day) === year)
-    .reduce((sum, day) => sum + costInPeriod(day, dates, person), 0);
+  return daysIn(dates, year).reduce((sum, day) => sum + costInPeriod(day, dates, person), 0);
+}
+
+/** Hours of overtime that a period costs if it takes no vacation days. */
+export function hoursOf(dates: Dates, person: Years, year?: number): number {
+  return daysIn(dates, year).reduce((sum, day) => {
+    const { weeklyHours, workdays } = rulesOf(person, yearOf(day));
+    return sum + (costInPeriod(day, dates, person) * weeklyHours) / workdays.length;
+  }, 0);
 }
 
 export interface Balance {
   total: number;
   planned: number;
   left: number;
+  /** Planned hours of overtime. They do not count as vacation. */
+  overtime: number;
 }
 
 export function balanceOf(person: Person, periods: Period[], year: number): Balance {
-  const { days, carryOver } = rulesOf(person, year);
-  const planned = periods
-    .filter((period) => period.people.includes(person.id))
-    .reduce((sum, period) => sum + costOf(period, person, year), 0);
-  return { total: days + carryOver, planned, left: days + carryOver - planned };
+  const { days, carryOver, extra } = rulesOf(person, year);
+  const total = days + carryOver + extra;
+  let planned = 0;
+  let overtime = 0;
+  for (const period of periods) {
+    if (period.overtime.includes(person.id)) overtime += hoursOf(period, person, year);
+    else if (period.people.includes(person.id)) planned += costOf(period, person, year);
+  }
+  return { total, planned, left: total - planned, overtime };
 }
 
 export const overlaps = (a: Dates, b: Dates) => a.start <= b.end && b.start <= a.end;

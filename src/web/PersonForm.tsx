@@ -3,6 +3,7 @@ import { regions, type Region } from '../shared/holidays.ts';
 import {
   COLORS,
   DEFAULT_DAYS,
+  DEFAULT_WEEKLY_HOURS,
   eveRules,
   rulesOf,
   withRules,
@@ -32,9 +33,11 @@ export function PersonForm({ year, person, others, onSave, onDelete }: Props) {
   const [region, setRegion] = useState<Region | ''>(suggested?.region ?? '');
   const [eves, setEves] = useState<EveRule>(suggested?.eves ?? 'half');
   const [workdays, setWorkdays] = useState(own?.workdays ?? [0, 1, 2, 3, 4]);
-  const [allowance, setAllowance] = useState({
+  const [amounts, setAmounts] = useState({
     days: own?.days ?? DEFAULT_DAYS,
     carryOver: own?.carryOver ?? 0,
+    extra: own?.extra ?? 0,
+    weeklyHours: own?.weeklyHours ?? DEFAULT_WEEKLY_HOURS,
   });
   const [color, setColor] = useState(() => {
     if (person) return person.color;
@@ -43,20 +46,20 @@ export function PersonForm({ year, person, others, onSave, onDelete }: Props) {
     return free ?? others.length % COLORS;
   });
 
-  const daysInput = (key: keyof typeof allowance, label: string) => (
+  const amountInput = (
+    key: keyof typeof amounts,
+    label: string,
+    limits = { min: 0, max: 366, step: '0.5' },
+  ) => (
     <label class="field">
       {label}
       <input
         type="number"
         inputMode="decimal"
-        min="0"
-        max="366"
-        step="0.5"
+        {...limits}
         required
-        defaultValue={String(allowance[key])}
-        onInput={(event) =>
-          setAllowance({ ...allowance, [key]: event.currentTarget.valueAsNumber })
-        }
+        defaultValue={String(amounts[key])}
+        onInput={(event) => setAmounts({ ...amounts, [key]: event.currentTarget.valueAsNumber })}
       />
     </label>
   );
@@ -65,7 +68,7 @@ export function PersonForm({ year, person, others, onSave, onDelete }: Props) {
     event.preventDefault();
     if (!region) return;
     setBusy(true);
-    const rules = { ...allowance, region, workdays, eves };
+    const rules = { ...amounts, region, workdays, eves };
     await onSave({ name, color, years: withRules(person ?? { years: {} }, year, rules) });
     setBusy(false);
   }
@@ -85,8 +88,10 @@ export function PersonForm({ year, person, others, onSave, onDelete }: Props) {
         />
       </label>
       <div class="columns">
-        {daysInput('days', t.daysIn(year))}
-        {daysInput('carryOver', t.carryOver(year - 1))}
+        {amountInput('days', t.daysIn(year))}
+        {amountInput('carryOver', t.carryOver(year - 1))}
+        {amountInput('extra', t.extra(year))}
+        {amountInput('weeklyHours', t.weeklyHours, { min: 1, max: 100, step: 'any' })}
       </div>
       <label class="field">
         {t.region}

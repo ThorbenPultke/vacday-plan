@@ -342,15 +342,21 @@ legend {
   gap: 8px;
 }
 
+.person small {
+  display: block;
+}
+
 .costs > div {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
 }
 
 .cost {
   display: flex;
+  /* Moves below long names. */
+  flex: 1 1 120px;
   flex-wrap: wrap;
   justify-content: end;
   align-items: baseline;
@@ -673,7 +679,7 @@ aside li {
   border-radius: 8px;
 }
 
-/* One line per person. Solid: costs a vacation day. Pale: free anyway. */
+/* One line per person. Solid: costs a day. Pale: free anyway. */
 .lane {
   width: 100%;
   height: 4px;

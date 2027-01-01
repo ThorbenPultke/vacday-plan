@@ -20,7 +20,9 @@ async function call<T>(method: string, path: string, body?: unknown, timeout = 3
   return (response.status === 204 ? undefined : await response.json()) as T;
 }
 
-const STORAGE_KEY = 'vacday.state';
+// The number grows when older copies no longer fit to the app.
+const STORAGE_KEY = 'vacday.state.2';
+localStorage.removeItem('vacday.state');
 
 /** The last state that this device has seen, to read it without a connection. */
 export function storedState(): (AppState & { savedAt: string }) | null {

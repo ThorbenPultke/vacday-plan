@@ -3,6 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import type { Region } from '../shared/holidays.ts';
 import {
   DEFAULT_DAYS,
+  DEFAULT_WEEKLY_HOURS,
   findConflict,
   type EveRule,
   type Period,
@@ -10,6 +11,7 @@ import {
   type Person,
   type PersonInput,
   type State,
+  type YearRules,
 } from '../shared/vacation.ts';
 
 export class NotFound extends Error {}
@@ -37,9 +39,23 @@ function moveRulesIntoYears(db: DatabaseSync) {
     const years = Object.fromEntries(
       entries.map(([year, allowance]) => [year, { ...allowance, region, workdays, eves }]),
     );
-    const person = { name, color, years } satisfies PersonInput;
+    const person = { name, color, years };
     db.prepare('UPDATE people SET data = ? WHERE id = ?').run(JSON.stringify(person), id);
   }
+}
+
+/** Up to version 2, there was neither special leave nor overtime. */
+function addOvertime(db: DatabaseSync) {
+  const rows = db.prepare('SELECT id, data FROM people').all() as { id: number; data: string }[];
+  for (const { id, data } of rows) {
+    const person = JSON.parse(data) as PersonInput;
+    for (const [year, rules] of Object.entries(person.years)) {
+      const added: Partial<YearRules> = { extra: 0, weeklyHours: DEFAULT_WEEKLY_HOURS };
+      person.years[year] = { ...rules, ...added };
+    }
+    db.prepare('UPDATE people SET data = ? WHERE id = ?').run(JSON.stringify(person), id);
+  }
+  db.exec(`UPDATE periods SET data = json_set(data, '$.overtime', json('[]'))`);
 }
 
 /** Each entry runs once, in order. Only ever append. */
@@ -57,6 +73,7 @@ const migrations: ((db: DatabaseSync) => void)[] = [
        ) STRICT;`,
     ),
   moveRulesIntoYears,
+  addOvertime,
 ];
 
 /** Everything is read at once: a household has a few people and some dozen periods a year. */
@@ -157,8 +174,9 @@ export class Store {
       for (const period of this.read().periods) {
         if (!period.people.includes(id)) continue;
         const people = period.people.filter((other) => other !== id);
+        const overtime = period.overtime.filter((other) => other !== id);
         if (people.length === 0) this.deletePeriod(period.id);
-        else this.#write(period.id, { ...period, people });
+        else this.#write(period.id, { ...period, people, overtime });
       }
     });
   }
@@ -192,8 +210,8 @@ export class Store {
 
   #write(id: string, input: PeriodInput): Period {
     const updatedAt = Date.now();
-    const { title, comment, start, end, startHalf, endHalf, people } = input;
-    const data = { title, comment, start, end, startHalf, endHalf, people };
+    const { title, comment, start, end, startHalf, endHalf, people, overtime } = input;
+    const data = { title, comment, start, end, startHalf, endHalf, people, overtime };
     this.#db
       .prepare(
         `INSERT INTO periods (id, updated_at, data) VALUES (?, ?, ?)

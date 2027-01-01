@@ -11,6 +11,8 @@ const person = (name: string, color = 0, change: Partial<YearRules> = {}): Perso
     [year]: {
       days: 30,
       carryOver: 0,
+      extra: 0,
+      weeklyHours: 40,
       region: 'NW',
       workdays: [0, 1, 2, 3, 4],
       eves: 'half',
@@ -81,6 +83,46 @@ test('plans by dragging, with half days and different rules per person', async (
   await expect(costs(page, 'Anna')).toContainText('25 left in 2028');
 });
 
+test('takes overtime instead of vacation days, per person', async ({ page, request }) => {
+  const partTime = { workdays: [0, 1, 2], weeklyHours: 20 };
+  await reset(request, [person('Anna', 0, { weeklyHours: 38.5 }), person('Ben', 1, partTime)]);
+  await openApp(page);
+  await day(page, '2027-08-02').click();
+  await day(page, '2027-08-06').click();
+  const overtime = (name: string) => costs(page, name).getByText('Overtime');
+  await overtime('Anna').click();
+  await expect(costs(page, 'Anna')).toContainText('38.5 h');
+  await expect(costs(page, 'Ben')).toContainText('3 days');
+  await overtime('Ben').click();
+  await expect(costs(page, 'Ben')).toContainText('20 h');
+  await overtime('Ben').click();
+  await page.getByRole('button', { name: 'Save' }).click();
+
+  await expect(card(page, 'Anna')).toContainText('30 left');
+  await expect(card(page, 'Anna')).toContainText('38.5 h overtime');
+  await expect(card(page, 'Ben')).toContainText('27 left');
+  await expect(page.locator('.entry')).toContainText('Anna: 38.5 h overtime');
+  await expect(page.locator('.entry')).toContainText('Ben: 3 days');
+
+  // Leaving and joining again starts with vacation days.
+  await page.locator('.entry').click();
+  await page.getByRole('checkbox', { name: 'Anna' }).click({ force: true });
+  await expect(overtime('Anna')).toBeHidden();
+  await page.getByRole('checkbox', { name: 'Anna' }).click({ force: true });
+  await expect(costs(page, 'Anna')).toContainText('25 left in 2027');
+});
+
+test('special leave adds days to one year only', async ({ page, request }) => {
+  await reset(request, [person('Anna')]);
+  await openApp(page);
+  await page.getByRole('button', { name: 'Edit Anna' }).click();
+  await page.getByLabel(`Special leave in ${year}`).fill('2');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(card(page, 'Anna')).toContainText('32 left');
+  await page.getByRole('button', { name: 'Next year' }).click();
+  await expect(card(page, 'Anna')).toContainText('30 left');
+});
+
 test('the rule for 24 and 31 December changes what they cost', async ({ page, request }) => {
   await reset(request, [person('Anna')]);
   await request.post('/api/periods', {
@@ -92,6 +134,7 @@ test('the rule for 24 and 31 December changes what they cost', async ({ page, re
       startHalf: false,
       endHalf: false,
       people: [((await (await request.get('/api/state')).json()) as State).people[0]?.id],
+      overtime: [],
     },
   });
   await openApp(page);
@@ -113,7 +156,7 @@ test('a new state leaves earlier years as they were', async ({ page, request }) 
   // Corpus Christi is a holiday in North Rhine-Westphalia, but not in Berlin.
   for (const date of ['2026-06-04', '2027-05-27', '2028-06-15']) {
     const dates = { start: date, end: date, startHalf: false, endHalf: false };
-    const data = { title: date, comment: '', ...dates, people: [people[0]?.id] };
+    const data = { title: date, comment: '', ...dates, people: [people[0]?.id], overtime: [] };
     await request.post('/api/periods', { data });
   }
   await openApp(page);
