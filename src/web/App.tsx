@@ -9,10 +9,11 @@ import {
   type Person,
   type PersonInput,
 } from '../shared/vacation.ts';
-import { api, ApiError, type AppState } from './api.ts';
+import { api, ApiError, storedState } from './api.ts';
 import { BackupPanel } from './BackupPanel.tsx';
 import { ExportForm } from './ExportForm.tsx';
-import { cost, language, number, range, t } from './i18n.ts';
+import { cost, language, number, range, t, time } from './i18n.ts';
+import { useInstall } from './install.tsx';
 import { PeriodForm } from './PeriodForm.tsx';
 import { PersonForm } from './PersonForm.tsx';
 import { Dialog, Icon } from './ui.tsx';
@@ -23,7 +24,8 @@ type Open =
   | { kind: 'deletePerson'; person: Person }
   | { kind: 'period'; initial: PeriodInput; id?: string }
   | { kind: 'export'; periods: Period[] }
-  | { kind: 'backup' };
+  | { kind: 'backup' }
+  | { kind: 'install' };
 
 interface Toast {
   text: string;
@@ -42,19 +44,34 @@ function localToday(): Day {
   return dayOf(now.getFullYear(), now.getMonth() + 1, now.getDate());
 }
 
+/** Scrolls to the month of a day. In January, the people above stay visible. */
+function showMonth(day: Day) {
+  const month = document.querySelector(`[data-day="${day}"]`)?.closest('.month');
+  if (month?.previousElementSibling) month.scrollIntoView();
+  else window.scrollTo(0, 0);
+}
+
 export function App() {
-  const [state, setState] = useState<AppState | null>(null);
+  const [state, setState] = useState(storedState);
   const [offline, setOffline] = useState(false);
   const [today, setToday] = useState(localToday);
   const [year, setYear] = useState(() => yearOf(today));
   // The person whose vacation is shown, or null for everyone. Remembered on this device.
   const [focus, setFocus] = useState(() => Number(localStorage.getItem(FOCUS_KEY)) || null);
   const [open, setOpen] = useState<Open | null>(null);
+  // On phones, either the calendar or the list is shown.
+  const [view, setView] = useState<'calendar' | 'list'>('calendar');
+  const install = useInstall();
   const [toast, setToast] = useState<Toast | null>(null);
 
   const load = useCallback(async () => {
     try {
-      setState(await api.state());
+      const shown = storedState()?.version;
+      const next = await api.state();
+      // An installed app may stay open for weeks, but has to fit to the server.
+      const outdated = shown !== undefined && shown !== next.version;
+      if (outdated && !document.querySelector('dialog[open]')) location.reload();
+      setState(next);
       setOffline(false);
     } catch {
       setOffline(true);
@@ -76,6 +93,12 @@ export function App() {
       window.removeEventListener('focus', refresh);
     };
   }, [load]);
+
+  const ready = (state?.people.length ?? 0) > 0;
+  useEffect(() => {
+    // On phones, the year is a long column.
+    if (ready && matchMedia('(max-width: 620px)').matches) showMonth(localToday());
+  }, [ready]);
 
   useEffect(() => {
     if (!toast) return;
@@ -152,6 +175,19 @@ export function App() {
     </div>
   );
 
+  function planVacation() {
+    const start = year === yearOf(today) ? today : dayOf(year, 1, 1);
+    createPeriod(start, start);
+  }
+
+  function show(next: typeof view) {
+    setView(next);
+    requestAnimationFrame(() => {
+      if (next === 'calendar') showMonth(today);
+      else window.scrollTo(0, 0);
+    });
+  }
+
   if (!state) {
     return offline ? (
       <main class="welcome">
@@ -210,14 +246,7 @@ export function App() {
             <Icon name="export" />
             <span>{t.export}</span>
           </button>
-          <button
-            type="button"
-            class="primary"
-            onClick={() => {
-              const start = year === yearOf(today) ? today : dayOf(year, 1, 1);
-              createPeriod(start, start);
-            }}
-          >
+          <button type="button" class="primary" onClick={planVacation}>
             <Icon name="plus" />
             <span>{t.planVacation}</span>
           </button>
@@ -225,8 +254,8 @@ export function App() {
       </header>
 
       {offline && (
-        <p class="error" role="alert">
-          {t.offline}
+        <p class="notice" role="status">
+          {t.offlineSince(time(state.savedAt))}
         </p>
       )}
 
@@ -276,7 +305,7 @@ export function App() {
         </button>
       </section>
 
-      <main class="plan">
+      <main class="plan" data-view={view}>
         <aside>
           <h2>{t.planned}</h2>
           {periods.length === 0 && (
@@ -339,8 +368,39 @@ export function App() {
         >
           {state.backupProblem ? t.backupProblem : t.backups}
         </button>
+        {install && (
+          <button
+            type="button"
+            onClick={() =>
+              install.kind === 'prompt' ? install.prompt() : setOpen({ kind: 'install' })
+            }
+          >
+            {t.install}
+          </button>
+        )}
         <small>{state.version}</small>
       </footer>
+      <nav class="tabs" aria-label={t.views}>
+        <button
+          type="button"
+          aria-current={view === 'calendar' ? 'page' : undefined}
+          onClick={() => show('calendar')}
+        >
+          <Icon name="calendar" />
+          {t.calendar}
+        </button>
+        <button type="button" class="primary" aria-label={t.planVacation} onClick={planVacation}>
+          <Icon name="plus" />
+        </button>
+        <button
+          type="button"
+          aria-current={view === 'list' ? 'page' : undefined}
+          onClick={() => show('list')}
+        >
+          <Icon name="list" />
+          {t.planned}
+        </button>
+      </nav>
 
       {open?.kind === 'person' && (
         <Dialog
@@ -407,6 +467,17 @@ export function App() {
           }}
         >
           <BackupPanel />
+        </Dialog>
+      )}
+      {open?.kind === 'install' && (
+        <Dialog title={t.installTitle} onClose={() => setOpen(null)}>
+          <div class="form">
+            <ol class="steps">
+              {t.installSteps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+          </div>
         </Dialog>
       )}
       {toastView}

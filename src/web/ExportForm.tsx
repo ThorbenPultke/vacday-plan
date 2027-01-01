@@ -1,7 +1,8 @@
 import { useState } from 'preact/hooks';
-import { noteOf, titleOf } from '../shared/calendar.ts';
+import { calendarOf, noteOf, titleOf } from '../shared/calendar.ts';
 import type { Period, State } from '../shared/vacation.ts';
 import { language, range, t } from './i18n.ts';
+import { isInstalled } from './install.tsx';
 import { Pill, toggle } from './ui.tsx';
 
 interface Props {
@@ -35,6 +36,20 @@ export function ExportForm({ state, periods, onDone }: Props) {
     setPeople(ids);
     const leftOut = state.people.map(({ id }) => id).filter((id) => !ids.includes(id));
     localStorage.setItem(STORAGE_KEY, leftOut.join(','));
+  }
+
+  /**
+   * On iPhones, an installed app has no way back from an opened file, so the file goes to the
+   * share sheet instead. Where files like this cannot be shared, the link downloads it.
+   */
+  function exportFile(event: Event) {
+    const calendar = calendarOf(selected, named, language);
+    const file = new File([calendar], 'vacation.ics', { type: 'text/calendar' });
+    if (isInstalled() && navigator.canShare?.({ files: [file] })) {
+      event.preventDefault();
+      // Fails when the user closes the share sheet.
+      navigator.share({ files: [file] }).then(onDone, () => undefined);
+    } else onDone();
   }
 
   return (
@@ -78,7 +93,7 @@ export function ExportForm({ state, periods, onDone }: Props) {
       <footer>
         <small>{t.exportHint}</small>
         {first ? (
-          <a class="button primary" href={`/api/calendar.ics?${query}`} onClick={onDone}>
+          <a class="button primary" href={`/api/calendar.ics?${query}`} onClick={exportFile}>
             {t.download}
           </a>
         ) : (

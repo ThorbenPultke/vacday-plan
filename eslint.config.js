@@ -8,6 +8,12 @@ export default tseslint.config(
   tseslint.configs.strict,
   { files: ['src/web/**/*.{ts,tsx}'], ...reactHooks.configs.flat.recommended },
   {
+    files: ['public/sw.js'],
+    languageOptions: {
+      globals: { self: false, caches: false, fetch: false, URL: false, setTimeout: false },
+    },
+  },
+  {
     // Runs in the browser and in Node.js, so it stays free of both.
     files: ['src/shared/**/*.ts'],
     ignores: ['**/*.test.ts'],

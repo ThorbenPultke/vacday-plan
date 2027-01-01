@@ -5,9 +5,10 @@ export type AppState = State & { version: string; backupProblem: boolean };
 
 export class ApiError extends Error {}
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function call<T>(method: string, path: string, body?: unknown, timeout = 35_000): Promise<T> {
   const response = await fetch(`/api/${path}`, {
     method,
+    signal: AbortSignal.timeout(timeout),
     ...(body === undefined
       ? {}
       : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
@@ -19,8 +20,24 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return (response.status === 204 ? undefined : await response.json()) as T;
 }
 
+const STORAGE_KEY = 'vacday.state';
+
+/** The last state that this device has seen, to read it without a connection. */
+export function storedState(): (AppState & { savedAt: string }) | null {
+  const stored = localStorage.getItem(STORAGE_KEY);
+  return stored ? (JSON.parse(stored) as AppState & { savedAt: string }) : null;
+}
+
+async function loadState(): Promise<AppState & { savedAt: string }> {
+  // Away from home, a request may hang for a long time.
+  const state = await call<AppState>('GET', 'state', undefined, 8000);
+  const stored = { ...state, savedAt: new Date().toISOString() };
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
+  return stored;
+}
+
 export const api = {
-  state: () => call<AppState>('GET', 'state'),
+  state: loadState,
   savePerson: (input: PersonInput, id?: number) =>
     id === undefined
       ? call<Person>('POST', 'people', input)

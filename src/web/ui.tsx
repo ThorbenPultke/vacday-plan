@@ -8,6 +8,8 @@ const paths = {
   left: 'M15 5l-7 7 7 7',
   right: 'M9 5l7 7-7 7',
   edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
+  calendar: 'M4 6h16v14H4zM4 10.500h16M8 3v4M16 3v4',
+  list: 'M9 6h11M9 12h11M9 18h11M4.500 6h.01M4.500 12h.01M4.500 18h.01',
   export: 'M12 15V4M8 8l4-4 4 4M5 12v7h14v-7',
 };
 

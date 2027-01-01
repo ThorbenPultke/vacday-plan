@@ -88,6 +88,17 @@ const en = {
   cloudFirstUploadFailed:
     'The first upload failed. Is the Google Drive API turned on in your Google project? It is tried again every half hour.',
   cloudConnectFailed: 'That did not work. Check what you entered and try again.',
+  calendar: 'Calendar',
+  views: 'Views',
+  install: 'Install app',
+  installTitle: 'Add to the Home Screen',
+  installSteps: [
+    'Open this page in Safari.',
+    'Tap the Share button.',
+    'Choose “Add to Home Screen”, then “Add”.',
+  ],
+  offlineSince: (time: string) =>
+    `No connection to the server. You see the state of ${time}, and changes cannot be saved.`,
   offline: 'The server cannot be reached.',
   retry: 'Try again',
   errors: {
@@ -234,6 +245,17 @@ const de: typeof en = {
   cloudFirstUploadFailed:
     'Das erste Hochladen ist fehlgeschlagen. Ist die Google Drive API in deinem Google-Projekt aktiviert? Es wird jede halbe Stunde wiederholt.',
   cloudConnectFailed: 'Das hat nicht geklappt. Prüfe deine Eingaben und versuche es erneut.',
+  calendar: 'Kalender',
+  views: 'Ansichten',
+  install: 'App installieren',
+  installTitle: 'Zum Home-Bildschirm',
+  installSteps: [
+    'Öffne diese Seite in Safari.',
+    'Tippe auf „Teilen“.',
+    'Wähle „Zum Home-Bildschirm“ und dann „Hinzufügen“.',
+  ],
+  offlineSince: (time) =>
+    `Keine Verbindung zum Server. Du siehst den Stand vom ${time}, Änderungen lassen sich nicht speichern.`,
   offline: 'Der Server ist nicht erreichbar.',
   retry: 'Erneut versuchen',
   errors: {

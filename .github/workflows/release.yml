@@ -61,4 +61,4 @@ jobs:
       - env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.release-please.outputs.tag }}
-        run: gh release upload "$TAG" deploy/compose.yml deploy/.env.example --clobber
+        run: gh release upload "$TAG" deploy/compose.yml deploy/.env.example deploy/nginx.conf.example --clobber

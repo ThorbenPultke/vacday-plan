@@ -252,7 +252,89 @@ test.describe('on a phone', () => {
     await day(page, '2027-01-15').tap();
     await page.getByRole('button', { name: 'Save' }).tap();
     await expect(card(page, 'Anna')).toContainText('25 left');
+    await expect(page.locator('.entry')).toBeHidden();
+    await page.getByRole('button', { name: 'Planned' }).tap();
+    await expect(page.locator('.entry')).toContainText('11–15 Jan');
+    await expect(page.locator('.year')).toBeHidden();
     const width = await page.evaluate(() => document.documentElement.scrollWidth);
     expect(width).toBe(390);
   });
+
+  test('opens at the current month', async ({ page, request }) => {
+    await reset(request, [person('Anna')]);
+    await page.clock.setFixedTime(new Date(`${year}-09-15T10:00:00`));
+    await page.goto('/');
+    await expect(day(page, '2027-09-01')).toBeInViewport();
+    await page.getByRole('button', { name: 'Planned' }).tap();
+    await page.getByRole('button', { name: 'Calendar', exact: true }).tap();
+    await expect(day(page, '2027-09-01')).toBeInViewport();
+  });
+
+  test('explains how to add it to the Home Screen of an iPhone', async ({ browser, request }) => {
+    await reset(request, [person('Anna')]);
+    const page = await browser.newPage({ userAgent: 'Mozilla/5.0 (iPhone) Safari/604.1' });
+    await openApp(page);
+    await page.getByRole('button', { name: 'Install app' }).click();
+    await expect(page.getByText('Add to Home Screen')).toBeVisible();
+    await page.close();
+  });
+
+  test('hands the file to the share sheet when installed', async ({ page, request }) => {
+    await reset(request, [person('Anna')]);
+    // Stands in for an installed app on an iPhone.
+    await page.addInitScript(() => {
+      const shared = { title: '', text: '' };
+      Object.assign(window, { shared });
+      Object.defineProperty(navigator, 'standalone', { value: true });
+      Object.defineProperty(navigator, 'canShare', { value: () => true });
+      Object.defineProperty(navigator, 'share', {
+        value: async ({ files: [file] }: { files: File[] }) => {
+          shared.title = file?.name ?? '';
+          shared.text = (await file?.text()) ?? '';
+        },
+      });
+    });
+    await openApp(page);
+    await day(page, '2027-01-11').tap();
+    await day(page, '2027-01-15').tap();
+    await page.getByRole('button', { name: 'Save' }).tap();
+    await page.getByRole('button', { name: 'Export', exact: true }).tap();
+    await page.getByRole('link', { name: 'Export file' }).tap();
+    await expect(page.locator('dialog')).toBeHidden();
+    const shared = await page.evaluate(
+      () => (window as unknown as { shared: { title: string; text: string } }).shared,
+    );
+    expect(shared.title).toBe('vacation.ics');
+    expect(shared.text).toContain('Anna: 5 vacation days');
+  });
+});
+
+test('can be installed, and shows the last state without a connection', async ({
+  page,
+  context,
+  request,
+}) => {
+  await reset(request, [person('Anna')]);
+  await openApp(page);
+  await expect(card(page, 'Anna')).toContainText('30 left');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  const session = await context.newCDPSession(page);
+  const { installabilityErrors } = await session.send('Page.getInstallabilityErrors');
+  // Test browsers are always incognito, where nothing can be installed.
+  expect(installabilityErrors.filter(({ errorId }) => errorId !== 'in-incognito')).toEqual([]);
+
+  await context.setOffline(true);
+  await page.reload();
+  await expect(card(page, 'Anna')).toContainText('30 left');
+  await expect(page.getByText('No connection to the server')).toBeVisible();
+  await day(page, '2027-08-02').click();
+  await day(page, '2027-08-02').click();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('The server cannot be reached.')).toBeVisible();
+  await expect(page.locator('dialog')).toBeVisible();
+
+  await context.setOffline(false);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(card(page, 'Anna')).toContainText('29 left');
+  await expect(page.getByText('No connection to the server')).toBeHidden();
 });

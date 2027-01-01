@@ -14,6 +14,7 @@ working days, and shows how many vacation days each person has left.
 - 24 and 31 December cost nothing, half a vacation day or a whole one each, set per person
 - Export to Apple Calendar, with the comment and the vacation days of the people you select
 - Daily backups, optionally copied to Google Drive
+- Made for phones too: can be installed on iOS and Android, and shows the last state offline
 - Light and dark mode from the system settings; English and German from the browser language
 
 ## Run
@@ -33,6 +34,27 @@ of the server, and add that address to `VACDAY_HOSTS`.
 
 **There are no passwords: everyone who can open the address can read and change everything.** Do
 not make it reachable from the internet.
+
+## Use it on your phone
+
+Open the address on the phone and add it to the Home Screen. It then starts like an app, without
+the browser around it.
+
+- **iPhone and iPad:** in Safari, tap Share, then "Add to Home Screen".
+- **Android:** in Chrome, tap "Install app" at the end of the page, or use the menu.
+
+Installing on Android and reading the plan without a connection need HTTPS, provided by a reverse
+proxy in front of the app. Without it, iPhones can still add the app, but it only starts at home.
+
+1. In `deploy/.env`, set `VACDAY_BIND` to the server's LAN address and add the public name to
+   `VACDAY_HOSTS`, for example `localhost,vacation.example.org`. Start the app again.
+2. Adapt [deploy/nginx.conf.example](deploy/nginx.conf.example) for your nginx. Keep its rules that
+   limit access to private networks: there are no passwords.
+3. Point the DNS name to the LAN address of nginx. Some routers, such as FRITZ!Box, need an
+   exception for names that resolve to local addresses (DNS rebind protection).
+4. Open the new address and install the app from there.
+
+Each device keeps a copy of the last state for reading offline. Changes need a connection.
 
 ## Export to Apple Calendar
 
