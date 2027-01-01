@@ -3,6 +3,7 @@ import {
   balanceOf,
   costOf,
   findConflict,
+  hoursOf,
   rulesOf,
   withRules,
   type Dates,
@@ -16,7 +17,15 @@ const anna: Person = {
   name: 'Anna',
   color: 0,
   years: {
-    2027: { days: 30, carryOver: 2.5, region: 'NW', workdays: [0, 1, 2, 3, 4], eves: 'half' },
+    2027: {
+      days: 30,
+      carryOver: 2.5,
+      extra: 0,
+      weeklyHours: 40,
+      region: 'NW',
+      workdays: [0, 1, 2, 3, 4],
+      eves: 'half',
+    },
   },
 };
 const rules = rulesOf(anna, 2027);
@@ -36,6 +45,7 @@ const period = (start: string, end: string, people = [1], id = 'a'): Period => (
   title: '',
   comment: '',
   people,
+  overtime: [],
   updatedAt: 0,
 });
 
@@ -84,6 +94,30 @@ describe('costOf', () => {
   });
 });
 
+describe('hoursOf', () => {
+  it('spreads the weekly hours over the working days', () => {
+    const week = dates('2027-08-02', '2027-08-08');
+    expect(hoursOf(week, anna)).toBe(40);
+    expect(hoursOf(week, annaWith({ weeklyHours: 38.5 }))).toBeCloseTo(38.5);
+    const partTime = annaWith({ weeklyHours: 24, workdays: [0, 1, 2] });
+    expect(hoursOf(dates('2027-08-02', '2027-08-03'), partTime)).toBe(16);
+  });
+
+  it('needs half the hours for half days, and none for free ones', () => {
+    expect(hoursOf(dates('2027-08-02', '2027-08-02', { startHalf: true }), anna)).toBe(4);
+    expect(hoursOf(dates('2027-12-24', '2027-12-26'), anna)).toBe(4);
+  });
+
+  it('uses the hours of each year', () => {
+    const person = { years: { 2027: rules, 2028: { ...rules, weeklyHours: 20 } } };
+    const turn = dates('2027-12-30', '2028-01-04');
+    // Thursday and half of Friday, then Monday and Tuesday.
+    expect(hoursOf(turn, person, 2027)).toBe(12);
+    expect(hoursOf(turn, person, 2028)).toBe(8);
+    expect(hoursOf(turn, person)).toBe(20);
+  });
+});
+
 describe('balanceOf', () => {
   it('subtracts planned days of this person and year', () => {
     const periods = [
@@ -91,7 +125,27 @@ describe('balanceOf', () => {
       period('2027-09-06', '2027-09-10', [2], 'b'),
       period('2028-08-07', '2028-08-11', [1], 'c'),
     ];
-    expect(balanceOf(anna, periods, 2027)).toEqual({ total: 32.5, planned: 5, left: 27.5 });
+    expect(balanceOf(anna, periods, 2027)).toEqual({
+      total: 32.5,
+      planned: 5,
+      left: 27.5,
+      overtime: 0,
+    });
+  });
+
+  it('adds special leave, and keeps overtime apart from vacation days', () => {
+    const person = { ...anna, ...annaWith({ extra: 2 }) };
+    const periods = [
+      period('2027-08-02', '2027-08-06'),
+      { ...period('2027-09-06', '2027-09-07', [1], 'b'), overtime: [1] },
+    ];
+    expect(balanceOf(person, periods, 2027)).toEqual({
+      total: 34.5,
+      planned: 5,
+      left: 29.5,
+      overtime: 16,
+    });
+    expect(balanceOf(person, periods, 2028).total).toBe(30);
   });
 });
 

@@ -4,6 +4,7 @@ import { dayOf, yearOf, type Day } from '../shared/dates.ts';
 import {
   balanceOf,
   costOf,
+  hoursOf,
   type Period,
   type PeriodInput,
   type Person,
@@ -131,6 +132,7 @@ export function App() {
         startHalf: false,
         endHalf: false,
         people: people.map((person) => person.id),
+        overtime: [],
       };
       setOpen({ kind: 'period', initial });
     },
@@ -271,7 +273,7 @@ export function App() {
           </button>
         )}
         {state.people.map((person) => {
-          const { total, planned, left } = balanceOf(person, state.periods, year);
+          const { total, planned, left, overtime } = balanceOf(person, state.periods, year);
           const pressed = focused?.id === person.id;
           return (
             <article key={person.id} class="person" data-color={person.color}>
@@ -288,6 +290,7 @@ export function App() {
               </p>
               <progress max={total || 1} value={Math.min(planned, total || 1)} aria-hidden="true" />
               <small>{t.plannedOf(number(planned), number(total))}</small>
+              {overtime > 0 && <small>{t.overtimeHours(number(overtime))}</small>}
               <button
                 type="button"
                 class="round edit"
@@ -331,7 +334,10 @@ export function App() {
                         .filter((person) => period.people.includes(person.id))
                         .map((person) => (
                           <span key={person.id} class="dot" data-color={person.color}>
-                            {person.name}: {cost(costOf(period, person))}
+                            {person.name}:{' '}
+                            {period.overtime.includes(person.id)
+                              ? t.overtimeHours(number(hoursOf(period, person)))
+                              : cost(costOf(period, person))}
                           </span>
                         ))}
                     </span>

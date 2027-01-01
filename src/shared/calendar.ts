@@ -1,5 +1,5 @@
 import { addDays } from './dates.ts';
-import { costOf, type Period, type Person } from './vacation.ts';
+import { costOf, hoursOf, type Period, type Person } from './vacation.ts';
 
 export const languages = ['en', 'de'] as const;
 export type Language = (typeof languages)[number];
@@ -8,26 +8,30 @@ const words = {
   en: {
     vacation: 'Vacation',
     days: (n: number, text: string) => `${text} vacation day${n === 1 ? '' : 's'}`,
+    hours: (n: number, text: string) => `${text} hour${n === 1 ? '' : 's'} of overtime`,
   },
   de: {
     vacation: 'Urlaub',
     days: (n: number, text: string) => `${text} Urlaubstag${n === 1 ? '' : 'e'}`,
+    hours: (n: number, text: string) => `${text} Überstunde${n === 1 ? '' : 'n'}`,
   },
 };
 
-export const formatDays = (count: number, language: Language) =>
-  count.toLocaleString(language === 'de' ? 'de-DE' : 'en-GB');
+/** Days come in halves, but hours per day can have many decimals. */
+export const formatNumber = (count: number, language: Language) =>
+  count.toLocaleString(language === 'de' ? 'de-DE' : 'en-GB', { maximumFractionDigits: 2 });
 
 export const titleOf = (period: Pick<Period, 'title'>, language: Language) =>
   period.title || words[language].vacation;
 
-/** The note of a calendar entry: the comment, then the days of each selected person. */
+/** The note of a calendar entry: the comment, then the days or overtime of each selected person. */
 export function noteOf(period: Period, people: Person[], language: Language): string {
   const lines = people
     .filter((person) => period.people.includes(person.id))
     .map((person) => {
-      const cost = costOf(period, person);
-      return `${person.name}: ${words[language].days(cost, formatDays(cost, language))}`;
+      const unit = period.overtime.includes(person.id) ? 'hours' : 'days';
+      const count = (unit === 'hours' ? hoursOf : costOf)(period, person);
+      return `${person.name}: ${words[language][unit](count, formatNumber(count, language))}`;
     });
   return [period.comment, lines.join('\n')].filter(Boolean).join('\n\n');
 }

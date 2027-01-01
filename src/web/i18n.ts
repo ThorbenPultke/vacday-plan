@@ -1,4 +1,4 @@
-import { formatDays, type Language } from '../shared/calendar.ts';
+import { formatNumber, type Language } from '../shared/calendar.ts';
 import type { Day } from '../shared/dates.ts';
 import type { Holiday, Region } from '../shared/holidays.ts';
 
@@ -13,6 +13,8 @@ const en = {
   name: 'Name',
   daysIn: (year: number) => `Vacation days in ${year}`,
   carryOver: (year: number) => `Left over from ${year}`,
+  extra: (year: number) => `Special leave in ${year}`,
+  weeklyHours: 'Hours per week',
   region: 'Public holidays',
   choose: 'Choose a state',
   workdays: 'Working days',
@@ -23,7 +25,7 @@ const en = {
     work: 'Normal working days: cost 1 each',
   },
   appliesFrom: (year: number) =>
-    `State, December and working days apply from ${year} on. Earlier years stay as they are, and so do later years that were changed before.`,
+    `State, December, working days and hours apply from ${year} on. Earlier years stay as they are, and so do later years that were changed before.`,
   color: 'Color',
   colorNumber: (n: number) => `Color ${n}`,
   left: 'left',
@@ -53,6 +55,9 @@ const en = {
   untilNoon: 'Only until noon',
   halfDay: 'Only half a day',
   who: 'Who takes time off?',
+  overtime: 'Overtime',
+  hours: (n: string) => `${n} h`,
+  overtimeHours: (n: string) => `${n} h overtime`,
   comment: 'Comment',
   commentHint: 'Appears in the note of the calendar entry',
   cost: (n: string, one: boolean) => `${n} day${one ? '' : 's'}`,
@@ -168,6 +173,8 @@ const de: typeof en = {
   name: 'Name',
   daysIn: (year) => `Urlaubstage ${year}`,
   carryOver: (year) => `Resturlaub aus ${year}`,
+  extra: (year) => `Sonderurlaub ${year}`,
+  weeklyHours: 'Wochenstunden',
   region: 'Feiertage',
   choose: 'Bundesland wählen',
   workdays: 'Arbeitstage',
@@ -178,7 +185,7 @@ const de: typeof en = {
     work: 'Normale Arbeitstage: kosten je 1',
   },
   appliesFrom: (year) =>
-    `Bundesland, Heiligabend, Silvester und Arbeitstage gelten ab ${year}. Frühere Jahre bleiben unverändert, ebenso spätere, die schon eigens geändert wurden.`,
+    `Bundesland, Heiligabend, Silvester, Arbeitstage und Wochenstunden gelten ab ${year}. Frühere Jahre bleiben unverändert, ebenso spätere, die schon eigens geändert wurden.`,
   color: 'Farbe',
   colorNumber: (n) => `Farbe ${n}`,
   left: 'übrig',
@@ -209,6 +216,9 @@ const de: typeof en = {
   untilNoon: 'Nur bis mittags',
   halfDay: 'Nur ein halber Tag',
   who: 'Wer nimmt frei?',
+  overtime: 'Überstunden',
+  hours: (n) => `${n} Std.`,
+  overtimeHours: (n) => `${n} Std. Überstunden`,
   comment: 'Kommentar',
   commentHint: 'Erscheint in der Notiz des Kalendereintrags',
   cost: (n, one) => `${n} Tag${one ? '' : 'e'}`,
@@ -325,7 +335,7 @@ const month = format({ month: 'long' });
 const weekday = format({ weekday: 'short' });
 const dateOf = (day: Day) => new Date(`${day}T00:00:00Z`);
 
-export const number = (value: number) => formatDays(value, language);
+export const number = (value: number) => formatNumber(value, language);
 export const cost = (value: number) => t.cost(number(value), value === 1);
 export const longDate = (day: Day) => long.format(dateOf(day));
 export const range = (start: Day, end: Day) => short.formatRange(dateOf(start), dateOf(end));

@@ -8,7 +8,15 @@ const person = (id: number, name: string, region: Region = 'NW'): Person => ({
   name,
   color: 0,
   years: {
-    2027: { days: 30, carryOver: 0, region, workdays: [0, 1, 2, 3, 4], eves: 'half' },
+    2027: {
+      days: 30,
+      carryOver: 0,
+      extra: 0,
+      weeklyHours: 38.5,
+      region,
+      workdays: [0, 1, 2, 3, 4],
+      eves: 'half',
+    },
   },
 });
 const anna = person(1, 'Anna');
@@ -23,6 +31,7 @@ const period: Period = {
   startHalf: true,
   endHalf: false,
   people: [1, 2],
+  overtime: [],
   updatedAt: Date.UTC(2027, 0, 1, 12, 30, 5, 123),
 };
 
@@ -38,6 +47,14 @@ describe('noteOf', () => {
 
   it('leaves out people who do not take part', () => {
     expect(noteOf({ ...period, people: [1], comment: '' }, [ben], 'en')).toBe('');
+  });
+
+  it('lists the hours of those who use overtime', () => {
+    const mixed = { ...period, comment: '', overtime: [1] };
+    expect(noteOf(mixed, [anna, ben], 'en')).toBe(
+      'Anna: 26.95 hours of overtime\nBen: 4.5 vacation days',
+    );
+    expect(noteOf(mixed, [anna], 'de')).toBe('Anna: 26,95 Überstunden');
   });
 
   it('uses the singular for one day', () => {

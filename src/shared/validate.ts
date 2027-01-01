@@ -40,6 +40,12 @@ function halves(value: unknown, field: string): number {
   return value;
 }
 
+/** More than none, as overtime is measured by them. */
+function hours(value: unknown, field: string): number {
+  check(typeof value === 'number' && value >= 1 && value <= 100, field);
+  return value;
+}
+
 function integers(value: unknown, field: string, max: number): number[] {
   check(Array.isArray(value), field);
   const unique = [...new Set(value as unknown[])];
@@ -59,8 +65,10 @@ function parseRules(value: unknown): YearRules {
   return {
     days: halves(rules.days, 'days'),
     carryOver: halves(rules.carryOver, 'carryOver'),
+    extra: halves(rules.extra, 'extra'),
     region: rules.region as Region,
     workdays,
+    weeklyHours: hours(rules.weeklyHours, 'weeklyHours'),
     eves: rules.eves as EveRule,
   };
 }
@@ -89,6 +97,11 @@ export function parsePeriod(body: unknown): PeriodInput {
   check(start !== end || !(startHalf && endHalf), 'endHalf');
   const people = integers(input.people, 'people', Number.MAX_SAFE_INTEGER);
   check(people.length > 0, 'people');
+  const overtime = integers(input.overtime, 'overtime', Number.MAX_SAFE_INTEGER);
+  check(
+    overtime.every((id) => people.includes(id)),
+    'overtime',
+  );
   return {
     title: text(input.title, 'title', 80),
     comment: text(input.comment, 'comment', 2000),
@@ -97,6 +110,7 @@ export function parsePeriod(body: unknown): PeriodInput {
     startHalf,
     endHalf,
     people,
+    overtime,
   };
 }
 

@@ -14,7 +14,15 @@ const anna: PersonInput = {
   name: 'Anna',
   color: 0,
   years: {
-    2027: { days: 30, carryOver: 0, region: 'NW', workdays: [0, 1, 2, 3, 4], eves: 'half' },
+    2027: {
+      days: 30,
+      carryOver: 0,
+      extra: 0,
+      region: 'NW',
+      workdays: [0, 1, 2, 3, 4],
+      weeklyHours: 40,
+      eves: 'half',
+    },
   },
 };
 const trip = {
@@ -25,6 +33,7 @@ const trip = {
   startHalf: false,
   endHalf: false,
   people: [1],
+  overtime: [],
 };
 
 let root: string;
@@ -60,6 +69,9 @@ function writeOldDatabase(path: string) {
     allowances: { 2026: { days: 28, carryOver: 1 }, 2027: { days: 30, carryOver: 2 } },
   };
   db.prepare('INSERT INTO people (data) VALUES (?)').run(JSON.stringify(old));
+  const oldTrip: Partial<typeof trip> = { ...trip };
+  delete oldTrip.overtime;
+  db.prepare(`INSERT INTO periods VALUES ('a', 5, ?)`).run(JSON.stringify(oldTrip));
   db.close();
 }
 
@@ -76,12 +88,13 @@ it('keeps data across restarts', () => {
 it('upgrades older data, after a backup', () => {
   writeOldDatabase(file);
   const store = new Store(file, (old) => backups.create(old, 'upgrade'));
-  const rules = { region: 'BE', workdays: [0, 1], eves: 'free' };
+  const rules = { region: 'BE', workdays: [0, 1], eves: 'free', extra: 0, weeklyHours: 40 };
   const years = {
     2026: { days: 28, carryOver: 1, ...rules },
     2027: { days: 30, carryOver: 2, ...rules },
   };
   expect(store.read().people).toEqual([{ id: 1, name: 'Ben', color: 1, years }]);
+  expect(store.read().periods).toEqual([{ ...trip, id: 'a', updatedAt: 5 }]);
   store.close();
   expect(backups.list()).toMatchObject([{ kind: 'upgrade' }]);
   // Only once.

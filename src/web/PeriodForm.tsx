@@ -5,6 +5,7 @@ import {
   balanceOf,
   costOf,
   findConflict,
+  hoursOf,
   MAX_LENGTH,
   type Period,
   type PeriodInput,
@@ -50,6 +51,14 @@ export function PeriodForm({ initial, id, state, onSave, onDelete }: Props) {
     if (!valid) return null;
     const days = costOf(input, person);
     if (!input.people.includes(person.id)) return <small>{cost(days)}</small>;
+    if (input.overtime.includes(person.id)) {
+      return (
+        <>
+          <strong>{t.hours(number(hoursOf(input, person)))}</strong>
+          <small>{cost(days)}</small>
+        </>
+      );
+    }
     const draft: Period = { ...input, id: 'draft', updatedAt: 0 };
     const periods = [...state.periods.filter((period) => period.id !== id), draft];
     const years = [...new Set([yearOf(input.start), yearOf(input.end)])];
@@ -67,6 +76,12 @@ export function PeriodForm({ initial, id, state, onSave, onDelete }: Props) {
       </>
     );
   }
+
+  const togglePerson = (id: number) =>
+    set({
+      people: toggle(input.people, id),
+      overtime: input.overtime.filter((other) => other !== id),
+    });
 
   async function submit(event: Event) {
     event.preventDefault();
@@ -144,14 +159,24 @@ export function PeriodForm({ initial, id, state, onSave, onDelete }: Props) {
         <legend>{t.who}</legend>
         <div class="costs">
           {state.people.map((person) => (
-            <div key={person.id}>
+            <div key={person.id} role="group" aria-label={person.name}>
               <Pill
                 color={person.color}
                 checked={input.people.includes(person.id)}
-                onChange={() => set({ people: toggle(input.people, person.id) })}
+                onChange={() => togglePerson(person.id)}
               >
                 {person.name}
               </Pill>
+              {input.people.includes(person.id) && (
+                <Pill
+                  small
+                  color={person.color}
+                  checked={input.overtime.includes(person.id)}
+                  onChange={() => set({ overtime: toggle(input.overtime, person.id) })}
+                >
+                  {t.overtime}
+                </Pill>
+              )}
               <span class="cost">{summaryOf(person)}</span>
             </div>
           ))}

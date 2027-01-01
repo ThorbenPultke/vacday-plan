@@ -10,9 +10,11 @@ working days, and shows how many vacation days each person has left.
 - Year calendar: drag over days, or click the first and the last one, to plan a vacation
 - One profile per person, without passwords; a click shows only that person
 - Vacation days per person and year, 30 by default, plus days left over from the year before
+  and special leave
+- Overtime instead of vacation days, chosen per person, with the hours it takes
 - Public holidays of every German state, working days for part-time work, and half days
 - 24 and 31 December cost nothing, half a vacation day or a whole one each, set per person
-- Export to Apple Calendar, with the comment and the vacation days of the people you select
+- Export to Apple Calendar, with the comment and the days or overtime of the people you select
 - Daily backups, optionally copied to Google Drive
 - Made for phones too: can be installed on iOS and Android, and shows the last state offline
 - Light and dark mode from the system settings; English and German from the browser language
@@ -67,7 +69,11 @@ when a file is imported again. A vacation deleted here has to be deleted in the 
 - Free: weekends or other days without work, and public holidays. Everything else costs one day.
 - 24 and 31 December cost nothing, half a day or a whole one, depending on the employer.
 - A vacation across New Year is split between both years.
-- State, working days, December and vacation days are set per year. A change applies from the year
+- Overtime: a day off takes the hours per week divided by the working days per week, so 7.7 hours
+  for 38.5 hours on five days. It does not reduce the vacation days. The app does not know how much
+  overtime anyone has.
+- Special leave and days left over only count in their year.
+- State, working days, hours, December and vacation days are set per year. A change applies from the year
   shown on, until a year with settings of its own. Earlier years stay as they are.
 - Some towns have holidays of their own. Bavaria, Saxony and Thuringia have a variant for that.
 
