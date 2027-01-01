@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { calendarOf, noteOf } from './calendar.ts';
+import type { Region } from './holidays.ts';
 import type { Period, Person } from './vacation.ts';
 
-const person = (id: number, name: string, region: Person['region'] = 'NW'): Person => ({
+const person = (id: number, name: string, region: Region = 'NW'): Person => ({
   id,
   name,
   color: 0,
-  region,
-  workdays: [0, 1, 2, 3, 4],
-  evesFree: false,
-  allowances: {},
+  years: {
+    2027: { days: 30, carryOver: 0, region, workdays: [0, 1, 2, 3, 4], eves: 'half' },
+  },
 });
 const anna = person(1, 'Anna');
 const ben = person(2, 'Ben', 'BE');

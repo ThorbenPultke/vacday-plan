@@ -1,21 +1,28 @@
 import { request as httpRequest, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { PeriodInput, PersonInput, State } from '../shared/vacation.ts';
+import type { PeriodInput, PersonInput, State, YearRules } from '../shared/vacation.ts';
+import { Backups } from './backup/backups.ts';
+import { Cloud } from './backup/cloud.ts';
+import { BackupService } from './backup/service.ts';
 import { createApp } from './app.ts';
 import { loadConfig } from './config.ts';
 import { Store } from './store.ts';
 
+const rules: YearRules = {
+  days: 30,
+  carryOver: 0,
+  region: 'NW',
+  workdays: [0, 1, 2, 3, 4],
+  eves: 'half',
+};
 const anna: PersonInput = {
   name: 'Anna',
   color: 0,
-  region: 'NW',
-  workdays: [0, 1, 2, 3, 4],
-  evesFree: false,
-  allowances: { 2027: { days: 30, carryOver: 0 } },
+  years: { 2027: rules },
 };
 const trip: PeriodInput = {
   title: 'Sea',
@@ -27,16 +34,27 @@ const trip: PeriodInput = {
   people: [1],
 };
 
+let folder: string;
 let store: Store;
 let server: Server;
 let base: string;
 
 beforeEach(async () => {
+  folder = mkdtempSync(join(tmpdir(), 'vacday-'));
   store = new Store(':memory:');
+  const backups = new Backups(folder);
+  const cloud = new Cloud(join(folder, 'google.json'), { login: '', api: '' }, backups);
+  const backup = new BackupService(store, backups, cloud);
   const assets = new Map([
     ['/', { type: 'text/html', cache: 'no-cache', plain: Buffer.from('hi') }],
   ]);
-  server = createApp({ store, hosts: ['localhost'], version: '1.2.3', assets });
+  server = createApp({
+    store,
+    backup,
+    hosts: ['localhost'],
+    version: '1.2.3',
+    assets,
+  });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   base = `http://localhost:${(server.address() as AddressInfo).port}`;
 });
@@ -47,6 +65,7 @@ afterEach(async () => {
     server.closeAllConnections();
   });
   store.close();
+  rmSync(folder, { recursive: true });
 });
 
 const send = (method: string, path: string, body?: unknown, headers = {}) =>
@@ -113,9 +132,11 @@ describe('people and periods', () => {
 
   it.each([
     ['no name', { name: '  ' }],
-    ['an unknown region', { region: 'XX' }],
-    ['no working day', { workdays: [] }],
-    ['a quarter of a vacation day', { allowances: { 2027: { days: 30.25, carryOver: 0 } } }],
+    ['an unknown region', { years: { 2027: { ...rules, region: 'XX' } } }],
+    ['an unknown December rule', { years: { 2027: { ...rules, eves: 'x' } } }],
+    ['no rules', { years: {} }],
+    ['no working day', { years: { 2027: { ...rules, workdays: [] } } }],
+    ['a quarter of a vacation day', { years: { 2027: { ...rules, days: 30.25 } } }],
   ])('refuses a person with %s', async (_, change) => {
     expect((await send('POST', '/api/people', { ...anna, ...change })).status).toBe(400);
   });
@@ -181,24 +202,26 @@ describe('access', () => {
   });
 });
 
-describe('storage', () => {
-  it('keeps data across restarts', () => {
-    const folder = mkdtempSync(join(tmpdir(), 'vacday-'));
-    try {
-      const file = join(folder, 'test.sqlite');
-      const first = new Store(file);
-      first.createPerson(anna);
-      first.savePeriod(trip);
-      first.close();
-      const second = new Store(file);
-      expect(second.read()).toMatchObject({
-        people: [{ name: 'Anna' }],
-        periods: [{ title: 'Sea' }],
-      });
-      second.close();
-    } finally {
-      rmSync(folder, { recursive: true });
-    }
+describe('backup', () => {
+  it('backs up on request and never shows the secret', async () => {
+    expect(await (await fetch(`${base}/api/backup`)).json()).toMatchObject({ last: null });
+    const response = await send('POST', '/api/backup', {});
+    expect(await response.json()).toMatchObject({ failed: false, cloud: { state: 'off' } });
+    expect(new Backups(folder).list()).toMatchObject([{ kind: 'manual' }]);
+  });
+
+  it('refuses malformed Google credentials', async () => {
+    const response = await send('POST', '/api/backup/google', { clientId: 'x' });
+    expect(response.status).toBe(400);
+  });
+
+  it('reports a failed backup with the other data', async () => {
+    rmSync(folder, { recursive: true });
+    await send('POST', '/api/backup', {});
+    expect(await state()).toMatchObject({ backupProblem: true });
+    mkdirSync(folder);
+    await send('POST', '/api/backup', {});
+    expect(await state()).toMatchObject({ backupProblem: false });
   });
 });
 

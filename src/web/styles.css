@@ -309,8 +309,8 @@ form > footer,
   background: var(--surface);
 }
 
-footer > .danger:first-child,
-footer > small {
+form > footer > .danger:first-child,
+.form > footer > small {
   margin-right: auto;
 }
 
@@ -778,11 +778,35 @@ aside li {
   border-radius: 0 0 20px 20px;
 }
 
-.version {
+.bottom {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
   padding-top: 24px;
-  color: var(--muted);
-  font-size: 0.75rem;
-  text-align: center;
+}
+
+.code {
+  margin: 6px 0 12px;
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  user-select: all;
+}
+
+.cloud {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  padding-bottom: 24px;
+}
+
+.cloud .field {
+  width: 100%;
+}
+
+.cloud a:not(.button) {
+  color: var(--focus);
 }
 
 @media (max-width: 900px) {

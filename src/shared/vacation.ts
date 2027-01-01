@@ -6,24 +6,27 @@ export const COLORS = 8;
 /** Longest period that can be planned, in days. */
 export const MAX_LENGTH = 366;
 
-export interface Allowance {
+/** What 24 and 31 December cost: nothing, half a vacation day, or a whole one. */
+export const eveRules = ['free', 'half', 'work'] as const;
+export type EveRule = (typeof eveRules)[number];
+
+export interface YearRules {
   /** Vacation days per year. */
   days: number;
   /** Days left over from the year before. */
   carryOver: number;
+  region: Region;
+  /** Working days, 0 is Monday. */
+  workdays: number[];
+  eves: EveRule;
 }
 
 export interface PersonInput {
   name: string;
   /** Index into the color palette. */
   color: number;
-  region: Region;
-  /** Working days, 0 is Monday. */
-  workdays: number[];
-  /** Whether 24 and 31 December are free. Otherwise each costs half a vacation day. */
-  evesFree: boolean;
-  /** By year. Years without an entry inherit the days of the closest year before them. */
-  allowances: Record<string, Allowance>;
+  /** At least one year. The others follow from it, see `rulesOf`. */
+  years: Record<string, YearRules>;
 }
 
 export interface PeriodInput {
@@ -49,40 +52,54 @@ export interface State {
 }
 
 export type Dates = Pick<PeriodInput, 'start' | 'end' | 'startHalf' | 'endHalf'>;
-export type WorkRules = Pick<PersonInput, 'region' | 'workdays' | 'evesFree'>;
+type Years = Pick<PersonInput, 'years'>;
 
-export const isEve = (day: Day) => day.endsWith('-12-24') || day.endsWith('-12-31');
+const EVE_COST: Record<EveRule, number> = { free: 0, half: 0.5, work: 1 };
+
+/**
+ * The rules of one year. Years without an entry take over those of the closest year before them,
+ * or else of the first year, but no leftover days.
+ */
+export function rulesOf({ years }: Years, year: number): YearRules {
+  const exact = years[year];
+  if (exact) return exact;
+  const known = Object.keys(years)
+    .map(Number)
+    .sort((a, b) => a - b);
+  const source = years[known.findLast((other) => other < year) ?? known[0] ?? ''];
+  if (!source) throw new Error('A person needs the rules of at least one year');
+  return { ...source, carryOver: 0 };
+}
+
+/** Changes the rules from one year on. What earlier years cost stays as it was. */
+export function withRules({ years }: Years, year: number, rules: YearRules): PersonInput['years'] {
+  const known = Object.keys(years).map(Number);
+  const earlier =
+    known.length > 0 && !known.some((other) => other < year)
+      ? { [year - 1]: rulesOf({ years }, year - 1) }
+      : {};
+  return { ...earlier, ...years, [year]: rules };
+}
 
 /** Vacation days needed to have one whole day off: 0, 0.5 or 1. */
-export function costOfDay(day: Day, person: WorkRules): number {
-  if (!person.workdays.includes(weekdayOf(day))) return 0;
-  if (holidaysOf(yearOf(day), person.region).has(day)) return 0;
-  if (isEve(day)) return person.evesFree ? 0 : 0.5;
-  return 1;
+export function costOfDay(day: Day, person: Years): number {
+  const { workdays, region, eves } = rulesOf(person, yearOf(day));
+  if (!workdays.includes(weekdayOf(day))) return 0;
+  if (holidaysOf(yearOf(day), region).has(day)) return 0;
+  return day.endsWith('-12-24') || day.endsWith('-12-31') ? EVE_COST[eves] : 1;
 }
 
 /** Vacation days that one day of a period costs. */
-export function costInPeriod(day: Day, dates: Dates, person: WorkRules): number {
+export function costInPeriod(day: Day, dates: Dates, person: Years): number {
   const half = (day === dates.start && dates.startHalf) || (day === dates.end && dates.endHalf);
   return Math.min(costOfDay(day, person), half ? 0.5 : 1);
 }
 
 /** Vacation days that a period costs, optionally only the part in one year. */
-export function costOf(dates: Dates, person: WorkRules, year?: number): number {
+export function costOf(dates: Dates, person: Years, year?: number): number {
   return daysBetween(dates.start, dates.end)
     .filter((day) => year === undefined || yearOf(day) === year)
     .reduce((sum, day) => sum + costInPeriod(day, dates, person), 0);
-}
-
-export function allowanceOf(person: Pick<PersonInput, 'allowances'>, year: number): Allowance {
-  const exact = person.allowances[year];
-  if (exact) return exact;
-  const years = Object.keys(person.allowances)
-    .map(Number)
-    .sort((a, b) => a - b);
-  const source = years.findLast((other) => other < year) ?? years[0];
-  const days = source === undefined ? DEFAULT_DAYS : person.allowances[source]?.days;
-  return { days: days ?? DEFAULT_DAYS, carryOver: 0 };
 }
 
 export interface Balance {
@@ -92,7 +109,7 @@ export interface Balance {
 }
 
 export function balanceOf(person: Person, periods: Period[], year: number): Balance {
-  const { days, carryOver } = allowanceOf(person, year);
+  const { days, carryOver } = rulesOf(person, year);
   const planned = periods
     .filter((period) => period.people.includes(person.id))
     .reduce((sum, period) => sum + costOf(period, person, year), 0);

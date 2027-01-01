@@ -7,7 +7,7 @@
     "node": ">=26"
   },
   "scripts": {
-    "dev:server": "DATABASE_FILE=dev.sqlite node --watch src/server/main.ts",
+    "dev:server": "mkdir -p .dev && DATABASE_FILE=.dev/db.sqlite BACKUP_FOLDER=.dev CLOUD_FILE=.dev/google.json node --watch src/server/main.ts",
     "dev:web": "vite",
     "build": "vite build",
     "lint": "eslint .",

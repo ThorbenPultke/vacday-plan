@@ -11,8 +11,9 @@ working days, and shows how many vacation days each person has left.
 - One profile per person, without passwords; a click shows only that person
 - Vacation days per person and year, 30 by default, plus days left over from the year before
 - Public holidays of every German state, working days for part-time work, and half days
-- 24 and 31 December are free or cost half a vacation day each, by a checkbox per person
+- 24 and 31 December cost nothing, half a vacation day or a whole one each, set per person
 - Export to Apple Calendar, with the comment and the vacation days of the people you select
+- Daily backups, optionally copied to Google Drive
 - Light and dark mode from the system settings; English and German from the browser language
 
 ## Run
@@ -42,24 +43,53 @@ when a file is imported again. A vacation deleted here has to be deleted in the 
 ## How days are counted
 
 - Free: weekends or other days without work, and public holidays. Everything else costs one day.
-- 24 and 31 December cost half a day, or nothing if they are full holidays at work.
+- 24 and 31 December cost nothing, half a day or a whole one, depending on the employer.
 - A vacation across New Year is split between both years.
-- A year without own settings takes over the vacation days of the year before, but no leftover days.
+- State, working days, December and vacation days are set per year. A change applies from the year
+  shown on, until a year with settings of its own. Earlier years stay as they are.
 - Some towns have holidays of their own. Bavaria, Saxony and Thuringia have a variant for that.
 
-## Backup
+## Backups
 
-All data is in one SQLite file in the volume `vacday-plan_data`. To copy it while the app runs:
+A backup is made every day, when "Back up now" is pressed under Backups at the end of the page, and
+before an update changes the database. The last 14 daily backups are kept, and all made by hand.
+
+They are in the Docker volume `vacday-plan_backups`, or in the folder set as `VACDAY_BACKUPS`. Both
+are usually on the same disk as the data, so **copy them elsewhere regularly**, or connect Google
+Drive.
+
+To go back to a backup, run this first without a name to list them:
 
 ```bash
-docker compose -f deploy/compose.yml exec app node -e "new (require('node:sqlite').DatabaseSync)('/data/vacday-plan.sqlite').exec(\"VACUUM INTO '/data/backup.sqlite'\")"
+docker compose -f deploy/compose.yml exec app node src/server/backup/restore.ts <backup>
 ```
 
-```bash
-docker compose -f deploy/compose.yml cp app:/data/backup.sqlite .
-```
+The current state is saved first, so a restore can be undone the same way. To restore a backup from
+Google Drive, copy it into the folder first.
 
-Delete `/data/backup.sqlite` before the next backup, as it is not overwritten.
+### Backups in Google Drive
+
+Every backup is uploaded right after it is made, and Google Drive keeps as many as the server. If
+the folder on the server is lost, the copies stay. They are not encrypted by the app.
+
+Vacday Plan only gets access to files it has created itself. It puts them in a folder `Vacday Plan`,
+which you can rename or move. Google asks for a client ID, which you create once, for free:
+
+1. Create a project in the [Google Cloud console](https://console.cloud.google.com/projectcreate).
+2. Turn on the [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com)
+   in it.
+3. Open [Google Auth platform](https://console.cloud.google.com/auth/overview) and choose "Get
+   started". Enter a name such as `Vacday Plan` and your email address, and select "External".
+4. Under Audience, choose **"Publish app"**. Otherwise Google ends the sign-in after 7 days. This
+   publishes nothing of yours: it only lets the sign-in last.
+5. Under Clients, create a client of the type "TVs and Limited Input devices". Copy its client ID and
+   client secret right away, as Google shows the secret only once.
+6. Enter both under Backups, then enter the code it shows at Google.
+
+If you already connected Fit-Track to Google Drive, skip steps 1 to 4 and create only another client
+in the same project. Each app keeps to its own folder.
+
+Disconnecting deletes the sign-in from the server, but no files.
 
 ## Develop
 

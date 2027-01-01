@@ -1,9 +1,12 @@
+import { CLIENT_ID, CLIENT_SECRET, type CloudConnect } from './backup.ts';
 import { isDay, lengthOf, yearOf } from './dates.ts';
 import { regions, type Region } from './holidays.ts';
 import {
   COLORS,
   MAX_LENGTH,
-  type Allowance,
+  eveRules,
+  type EveRule,
+  type YearRules,
   type PeriodInput,
   type PersonInput,
 } from './vacation.ts';
@@ -47,31 +50,32 @@ function integers(value: unknown, field: string, max: number): number[] {
   return (unique as number[]).sort((a, b) => a - b);
 }
 
+function parseRules(value: unknown): YearRules {
+  const rules = record(value, 'years');
+  check(regions.includes(rules.region as Region), 'region');
+  check(eveRules.includes(rules.eves as EveRule), 'eves');
+  const workdays = integers(rules.workdays, 'workdays', 6);
+  check(workdays.length > 0, 'workdays');
+  return {
+    days: halves(rules.days, 'days'),
+    carryOver: halves(rules.carryOver, 'carryOver'),
+    region: rules.region as Region,
+    workdays,
+    eves: rules.eves as EveRule,
+  };
+}
+
 export function parsePerson(body: unknown): PersonInput {
   const input = record(body, 'body');
-  const allowances: Record<string, Allowance> = {};
-  for (const [year, value] of Object.entries(record(input.allowances, 'allowances'))) {
-    check(/^\d{4}$/.test(year), 'allowances');
-    const { days, carryOver } = record(value, 'allowances');
-    allowances[year] = { days: halves(days, 'days'), carryOver: halves(carryOver, 'carryOver') };
+  const years: Record<string, YearRules> = {};
+  for (const [year, value] of Object.entries(record(input.years, 'years'))) {
+    check(/^\d{4}$/.test(year), 'years');
+    years[year] = parseRules(value);
   }
-  check(regions.includes(input.region as Region), 'region');
-  const workdays = integers(input.workdays, 'workdays', 6);
-  check(workdays.length > 0, 'workdays');
-  check(
-    Number.isInteger(input.color) &&
-      (input.color as number) >= 0 &&
-      (input.color as number) < COLORS,
-    'color',
-  );
-  return {
-    name: text(input.name, 'name', 40, true),
-    color: input.color as number,
-    region: input.region as Region,
-    workdays,
-    evesFree: bool(input.evesFree, 'evesFree'),
-    allowances,
-  };
+  check(Object.keys(years).length > 0, 'years');
+  const color = input.color as number;
+  check(Number.isInteger(color) && color >= 0 && color < COLORS, 'color');
+  return { name: text(input.name, 'name', 40, true), color, years };
 }
 
 export function parsePeriod(body: unknown): PeriodInput {
@@ -94,4 +98,12 @@ export function parsePeriod(body: unknown): PeriodInput {
     endHalf,
     people,
   };
+}
+
+export function parseConnect(body: unknown): CloudConnect {
+  const { clientId, clientSecret } = record(body, 'body');
+  check(typeof clientId === 'string' && CLIENT_ID.test(clientId), 'clientId');
+  if (clientSecret === undefined) return { clientId };
+  check(typeof clientSecret === 'string' && CLIENT_SECRET.test(clientSecret), 'clientSecret');
+  return { clientId, clientSecret };
 }

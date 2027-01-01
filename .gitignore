@@ -162,5 +162,6 @@ test-results/
 # Database backups
 /deploy/backups/
 
-# Development database
+# Development data and backups
+/.dev/
 *.sqlite*

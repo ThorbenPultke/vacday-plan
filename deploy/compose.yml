@@ -11,8 +11,10 @@ services:
       - '${VACDAY_BIND:-127.0.0.1}:${VACDAY_PORT:-8090}:3000'
     volumes:
       - data:/data
+      - ${VACDAY_BACKUPS:-backups}:/backups
     read_only: true
     cap_drop: [ALL]
 
 volumes:
   data:
+  backups:

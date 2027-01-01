@@ -10,6 +10,9 @@ export function loadConfig(env: Record<string, string | undefined>) {
   return {
     port: port(env.PORT || '3000'),
     databaseFile: env.DATABASE_FILE || '/data/vacday-plan.sqlite',
+    backupFolder: env.BACKUP_FOLDER || '/backups',
+    /** Holds the sign-in, so it stays out of the backups. */
+    cloudFile: env.CLOUD_FILE || '/data/google-drive.json',
     version: env.APP_VERSION || 'dev',
     /** Names under which browsers may open the app. */
     hosts: (env.VACDAY_HOSTS || 'localhost,127.0.0.1')

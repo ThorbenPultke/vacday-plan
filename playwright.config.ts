@@ -5,6 +5,8 @@ export default defineConfig({
   testDir: 'e2e',
   // The tests share one app and replace its data.
   workers: 1,
+  // Splits single tests, not files, when run with --shard.
+  fullyParallel: true,
   timeout: 15_000,
   forbidOnly: true,
   use: {

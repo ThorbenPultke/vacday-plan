@@ -1,4 +1,7 @@
+import type { BackupStatus, CloudConnect } from '../shared/backup.ts';
 import type { Period, PeriodInput, Person, PersonInput, State } from '../shared/vacation.ts';
+
+export type AppState = State & { version: string; backupProblem: boolean };
 
 export class ApiError extends Error {}
 
@@ -17,7 +20,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 }
 
 export const api = {
-  state: () => call<State & { version: string }>('GET', 'state'),
+  state: () => call<AppState>('GET', 'state'),
   savePerson: (input: PersonInput, id?: number) =>
     id === undefined
       ? call<Person>('POST', 'people', input)
@@ -27,5 +30,9 @@ export const api = {
     id === undefined
       ? call<Period>('POST', 'periods', input)
       : call<Period>('PUT', `periods/${id}`, input),
+  backup: () => call<BackupStatus>('GET', 'backup'),
+  backUpNow: () => call<BackupStatus>('POST', 'backup', {}),
+  connectGoogle: (input: CloudConnect) => call<BackupStatus>('POST', 'backup/google', input),
+  disconnectGoogle: () => call<BackupStatus>('DELETE', 'backup/google'),
   deletePeriod: (id: string) => call<undefined>('DELETE', `periods/${id}`),
 };

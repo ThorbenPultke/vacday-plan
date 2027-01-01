@@ -1,17 +1,22 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import type { PersonInput, State } from '../src/shared/vacation.ts';
+import type { PersonInput, State, YearRules } from '../src/shared/vacation.ts';
 
 const year = 2027;
 
-const person = (name: string, change: Partial<PersonInput> = {}): PersonInput => ({
+const person = (name: string, color = 0, change: Partial<YearRules> = {}): PersonInput => ({
   name,
-  color: 0,
-  region: 'NW',
-  workdays: [0, 1, 2, 3, 4],
-  evesFree: false,
-  allowances: { [year]: { days: 30, carryOver: 0 } },
-  ...change,
+  color,
+  years: {
+    [year]: {
+      days: 30,
+      carryOver: 0,
+      region: 'NW',
+      workdays: [0, 1, 2, 3, 4],
+      eves: 'half',
+      ...change,
+    },
+  },
 });
 
 async function reset(request: APIRequestContext, people: PersonInput[] = []) {
@@ -60,7 +65,7 @@ test('plans by dragging, with half days and different rules per person', async (
   page,
   request,
 }) => {
-  await reset(request, [person('Anna'), person('Ben', { color: 1, region: 'BE', evesFree: true })]);
+  await reset(request, [person('Anna'), person('Ben', 1, { region: 'BE', eves: 'free' })]);
   await openApp(page);
   await day(page, '2027-12-20').hover();
   await page.mouse.down();
@@ -76,7 +81,7 @@ test('plans by dragging, with half days and different rules per person', async (
   await expect(costs(page, 'Anna')).toContainText('25 left in 2028');
 });
 
-test('the checkbox for 24 and 31 December changes what they cost', async ({ page, request }) => {
+test('the rule for 24 and 31 December changes what they cost', async ({ page, request }) => {
   await reset(request, [person('Anna')]);
   await request.post('/api/periods', {
     data: {
@@ -92,14 +97,67 @@ test('the checkbox for 24 and 31 December changes what they cost', async ({ page
   await openApp(page);
   await expect(card(page, 'Anna')).toContainText('25 left');
   await page.getByRole('button', { name: 'Edit Anna' }).click();
-  await page.getByLabel('24 and 31 December are full holidays').check();
+  await page.getByLabel('Full holidays').check();
   await page.getByLabel(`Vacation days in ${year}`).fill('28');
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(card(page, 'Anna')).toContainText('24 left');
+  await page.getByRole('button', { name: 'Edit Anna' }).click();
+  await page.getByLabel('Normal working days').check();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(card(page, 'Anna')).toContainText('22 left');
+});
+
+test('a new state leaves earlier years as they were', async ({ page, request }) => {
+  await reset(request, [person('Anna')]);
+  const { people } = (await (await request.get('/api/state')).json()) as State;
+  // Corpus Christi is a holiday in North Rhine-Westphalia, but not in Berlin.
+  for (const date of ['2026-06-04', '2027-05-27', '2028-06-15']) {
+    const dates = { start: date, end: date, startHalf: false, endHalf: false };
+    const data = { title: date, comment: '', ...dates, people: [people[0]?.id] };
+    await request.post('/api/periods', { data });
+  }
+  await openApp(page);
+  await page.getByRole('button', { name: 'Edit Anna' }).click();
+  await page.getByLabel('Public holidays').selectOption('Berlin');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(card(page, 'Anna')).toContainText('1 of 30');
+  await page.getByRole('button', { name: 'Next year' }).click();
+  await expect(card(page, 'Anna')).toContainText('1 of 30');
+  await page.getByRole('button', { name: 'Previous year' }).click();
+  await page.getByRole('button', { name: 'Previous year' }).click();
+  await expect(card(page, 'Anna')).toContainText('0 of 30');
+});
+
+test('backs up, and shows the steps to connect Google Drive', async ({ page, request }) => {
+  await reset(request, [person('Anna')]);
+  await openApp(page);
+  await page.getByRole('button', { name: 'Backups' }).click();
+  await page.getByRole('button', { name: 'Back up now' }).click();
+  await expect(page.getByText('Last backup')).toBeVisible();
+
+  // Stands in for the server, as connecting needs an account at Google.
+  let state = 'off';
+  await page.route('**/api/backup{,/google}', async (route) => {
+    if (route.request().method() === 'POST') state = 'connecting';
+    const code = { userCode: 'ABCD-EFGH', url: 'https://www.google.com/device' };
+    const cloud = { clientId: null, lastUpload: null, files: 3, failed: false, state };
+    const connecting = state === 'connecting' ? code : null;
+    await route.fulfill({
+      json: { last: null, failed: false, cloud: { ...cloud, code: connecting } },
+    });
+  });
+  const connect = page.getByRole('button', { name: 'Connect Google Drive' });
+  await expect(connect).toBeDisabled();
+  await page.getByLabel('Client ID').fill('123-abc.apps.googleusercontent.com');
+  await page.getByLabel('Client secret').fill('GOCSPX-0123456789');
+  await connect.click();
+  await expect(page.getByText('ABCD-EFGH')).toBeVisible();
+  state = 'connected';
+  await expect(page.getByText('3 backups')).toBeVisible();
 });
 
 test('exports to a calendar file with the days of selected people', async ({ page, request }) => {
-  await reset(request, [person('Anna'), person('Ben', { color: 1 })]);
+  await reset(request, [person('Anna'), person('Ben', 1)]);
   await openApp(page);
   await day(page, '2027-08-02').click();
   await day(page, '2027-08-13').click();
@@ -146,7 +204,7 @@ test('refuses days planned twice, and undoes deleting', async ({ page, request }
 });
 
 test('shows one profile, and remembers it', async ({ page, request }) => {
-  await reset(request, [person('Anna'), person('Ben', { color: 1 })]);
+  await reset(request, [person('Anna'), person('Ben', 1)]);
   await openApp(page);
   await page.getByRole('button', { name: 'Show only Ben' }).click();
   await page.reload();
@@ -188,7 +246,7 @@ test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
   test('plans with two taps and never scrolls sideways', async ({ page, request }) => {
-    await reset(request, [person('Anna'), person('Ben', { color: 1 })]);
+    await reset(request, [person('Anna'), person('Ben', 1)]);
     await openApp(page);
     await day(page, '2027-01-11').tap();
     await day(page, '2027-01-15').tap();

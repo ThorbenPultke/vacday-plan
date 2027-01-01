@@ -8,9 +8,9 @@ import {
   type PeriodInput,
   type Person,
   type PersonInput,
-  type State,
 } from '../shared/vacation.ts';
-import { api, ApiError } from './api.ts';
+import { api, ApiError, type AppState } from './api.ts';
+import { BackupPanel } from './BackupPanel.tsx';
 import { ExportForm } from './ExportForm.tsx';
 import { cost, language, number, range, t } from './i18n.ts';
 import { PeriodForm } from './PeriodForm.tsx';
@@ -22,7 +22,8 @@ type Open =
   | { kind: 'person'; person?: Person }
   | { kind: 'deletePerson'; person: Person }
   | { kind: 'period'; initial: PeriodInput; id?: string }
-  | { kind: 'export'; periods: Period[] };
+  | { kind: 'export'; periods: Period[] }
+  | { kind: 'backup' };
 
 interface Toast {
   text: string;
@@ -42,7 +43,7 @@ function localToday(): Day {
 }
 
 export function App() {
-  const [state, setState] = useState<(State & { version: string }) | null>(null);
+  const [state, setState] = useState<AppState | null>(null);
   const [offline, setOffline] = useState(false);
   const [today, setToday] = useState(localToday);
   const [year, setYear] = useState(() => yearOf(today));
@@ -330,7 +331,16 @@ export function App() {
           onOpen={(period) => setOpen({ kind: 'period', initial: period, id: period.id })}
         />
       </main>
-      <footer class="version">{state.version}</footer>
+      <footer class="bottom">
+        <button
+          type="button"
+          class={state.backupProblem ? 'danger' : ''}
+          onClick={() => setOpen({ kind: 'backup' })}
+        >
+          {state.backupProblem ? t.backupProblem : t.backups}
+        </button>
+        <small>{state.version}</small>
+      </footer>
 
       {open?.kind === 'person' && (
         <Dialog
@@ -386,6 +396,17 @@ export function App() {
       {open?.kind === 'export' && (
         <Dialog title={t.exportTitle} onClose={() => setOpen(null)}>
           <ExportForm state={state} periods={open.periods} onDone={() => setOpen(null)} />
+        </Dialog>
+      )}
+      {open?.kind === 'backup' && (
+        <Dialog
+          title={t.backups}
+          onClose={() => {
+            setOpen(null);
+            void load();
+          }}
+        >
+          <BackupPanel />
         </Dialog>
       )}
       {toastView}

@@ -1,7 +1,9 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { calendarOf, languages, type Language } from '../shared/calendar.ts';
-import { InvalidInput, parsePeriod, parsePerson } from '../shared/validate.ts';
+import { needsAttention } from '../shared/backup.ts';
+import { InvalidInput, parseConnect, parsePeriod, parsePerson } from '../shared/validate.ts';
 import type { Asset } from './assets.ts';
+import type { BackupService } from './backup/service.ts';
 import { Conflict, NotFound, type Store } from './store.ts';
 
 const MAX_BODY = 64 * 1024;
@@ -16,6 +18,7 @@ class HttpError extends Error {
 
 interface Options {
   store: Store;
+  backup: BackupService;
   hosts: string[];
   version: string;
   assets: Map<string, Asset>;
@@ -41,7 +44,7 @@ async function readJson(request: IncomingMessage): Promise<unknown> {
   }
 }
 
-export function createApp({ store, hosts, version, assets }: Options) {
+export function createApp({ store, backup, hosts, version, assets }: Options) {
   const allowed = new Set(hosts);
 
   /**
@@ -106,7 +109,10 @@ export function createApp({ store, hosts, version, assets }: Options) {
     if (route === 'GET /api/health') return json(response, 200, { status: 'ok', version });
 
     guardHost(request);
-    if (route === 'GET /api/state') return json(response, 200, { ...store.read(), version });
+    if (route === 'GET /api/state') {
+      const backupProblem = needsAttention(backup.status());
+      return json(response, 200, { ...store.read(), version, backupProblem });
+    }
     if (route === 'GET /api/calendar.ics') return calendar(response, url.searchParams);
     if (route === 'POST /api/people') {
       return json(response, 201, store.createPerson(parsePerson(await readJson(request))));
@@ -114,6 +120,15 @@ export function createApp({ store, hosts, version, assets }: Options) {
     if (route === 'POST /api/periods') {
       return json(response, 201, store.savePeriod(parsePeriod(await readJson(request))));
     }
+    if (route === 'GET /api/backup') return json(response, 200, backup.status());
+    if (route === 'POST /api/backup') {
+      await readJson(request);
+      return json(response, 200, backup.backUpNow());
+    }
+    if (route === 'POST /api/backup/google') {
+      return json(response, 200, await backup.connect(parseConnect(await readJson(request))));
+    }
+    if (route === 'DELETE /api/backup/google') return json(response, 200, backup.disconnect());
     const person = /^(PUT|DELETE) \/api\/people\/(\d{1,15})$/.exec(route);
     if (person) {
       const id = Number(person[2]);

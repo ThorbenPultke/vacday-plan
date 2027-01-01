@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { titleOf } from '../shared/calendar.ts';
 import { addDays, dayOf, daysBetween, weekdayOf, yearOf, type Day } from '../shared/dates.ts';
 import { holidaysOf } from '../shared/holidays.ts';
-import { costInPeriod, costOf, type Period, type Person } from '../shared/vacation.ts';
+import { costInPeriod, costOf, rulesOf, type Period, type Person } from '../shared/vacation.ts';
 import { cost, language, longDate, monthNames, range, t, weekdayNames } from './i18n.ts';
 
 interface Props {
@@ -43,7 +43,7 @@ export function YearCalendar({ year, today, people, periods, onCreate, onOpen }:
         const first = dayOf(year, index + 1, 1);
         const days = daysBetween(first, addDays(dayOf(year, index + 2, 1), -1)).map((day) => {
           const holiday = people
-            .map((person) => holidaysOf(year, person.region).get(day))
+            .map((person) => holidaysOf(year, rulesOf(person, year).region).get(day))
             .find(Boolean);
           const entries = periods.filter((period) => period.start <= day && day <= period.end);
           const lanes = people.map((person) => {

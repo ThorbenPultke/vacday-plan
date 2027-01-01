@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import type { Region } from '../shared/holidays.ts';
 import {
+  DEFAULT_DAYS,
   findConflict,
+  type EveRule,
   type Period,
   type PeriodInput,
   type Person,
@@ -12,34 +15,91 @@ import {
 export class NotFound extends Error {}
 export class Conflict extends Error {}
 
+/** Up to version 1 of the database, the rules of a person were the same in all years. */
+interface OldPerson {
+  name: string;
+  color: number;
+  region: Region;
+  workdays: number[];
+  evesFree: boolean;
+  allowances: Record<string, { days: number; carryOver: number }>;
+}
+
+function moveRulesIntoYears(db: DatabaseSync) {
+  const rows = db.prepare('SELECT id, data FROM people').all() as { id: number; data: string }[];
+  for (const { id, data } of rows) {
+    const { name, color, region, workdays, evesFree, allowances } = JSON.parse(data) as OldPerson;
+    const entries = Object.entries(allowances);
+    if (entries.length === 0) {
+      entries.push([String(new Date().getFullYear()), { days: DEFAULT_DAYS, carryOver: 0 }]);
+    }
+    const eves: EveRule = evesFree ? 'free' : 'half';
+    const years = Object.fromEntries(
+      entries.map(([year, allowance]) => [year, { ...allowance, region, workdays, eves }]),
+    );
+    const person = { name, color, years } satisfies PersonInput;
+    db.prepare('UPDATE people SET data = ? WHERE id = ?').run(JSON.stringify(person), id);
+  }
+}
+
 /** Each entry runs once, in order. Only ever append. */
-const migrations = [
-  `CREATE TABLE people (
-     id INTEGER PRIMARY KEY AUTOINCREMENT,
-     data TEXT NOT NULL
-   ) STRICT;
-   CREATE TABLE periods (
-     id TEXT PRIMARY KEY,
-     updated_at INTEGER NOT NULL,
-     data TEXT NOT NULL
-   ) STRICT;`,
+const migrations: ((db: DatabaseSync) => void)[] = [
+  (db) =>
+    db.exec(
+      `CREATE TABLE people (
+         id INTEGER PRIMARY KEY AUTOINCREMENT,
+         data TEXT NOT NULL
+       ) STRICT;
+       CREATE TABLE periods (
+         id TEXT PRIMARY KEY,
+         updated_at INTEGER NOT NULL,
+         data TEXT NOT NULL
+       ) STRICT;`,
+    ),
+  moveRulesIntoYears,
 ];
 
 /** Everything is read at once: a household has a few people and some dozen periods a year. */
 export class Store {
   readonly #db: DatabaseSync;
 
-  constructor(file: string) {
-    this.#db = new DatabaseSync(file);
+  /** `beforeUpgrade` runs before the data of an older version is changed. */
+  constructor(file: string, beforeUpgrade?: (store: Store) => void) {
+    // Waits for a restore, which runs in a process of its own.
+    this.#db = new DatabaseSync(file, { timeout: 5000 });
     this.#db.exec('PRAGMA journal_mode = WAL');
     const row = this.#db.prepare('PRAGMA user_version').get() as { user_version: number };
-    if (row.user_version > migrations.length) {
+    const current = row.user_version;
+    if (current > migrations.length) {
       throw new Error('The database was written by a newer version of the app.');
     }
-    migrations.slice(row.user_version).forEach((sql, index) => {
-      const version = row.user_version + index + 1;
-      this.#db.exec(`BEGIN; ${sql} PRAGMA user_version = ${version}; COMMIT;`);
+    if (current > 0 && current < migrations.length) beforeUpgrade?.(this);
+    migrations.slice(current).forEach((migrate, index) => {
+      this.#transaction(() => {
+        migrate(this.#db);
+        this.#db.exec(`PRAGMA user_version = ${current + index + 1}`);
+      });
     });
+  }
+
+  /** Writes a complete copy into a new file. */
+  copyTo(file: string) {
+    this.#db.prepare('VACUUM INTO ?').run(file);
+  }
+
+  /** Replaces all data with that of another database of the same version. */
+  replaceWith(file: string) {
+    this.#db.prepare('ATTACH ? AS other').run(file);
+    try {
+      this.#transaction(() => {
+        this.#db.exec(
+          `DELETE FROM people; INSERT INTO people SELECT * FROM other.people;
+           DELETE FROM periods; INSERT INTO periods SELECT * FROM other.periods;`,
+        );
+      });
+    } finally {
+      this.#db.exec('DETACH other');
+    }
   }
 
   close() {
@@ -119,7 +179,7 @@ export class Store {
   }
 
   #transaction<T>(action: () => T): T {
-    this.#db.exec('BEGIN');
+    this.#db.exec('BEGIN IMMEDIATE');
     try {
       const result = action();
       this.#db.exec('COMMIT');

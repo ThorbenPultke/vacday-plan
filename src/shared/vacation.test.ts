@@ -1,23 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import {
-  allowanceOf,
   balanceOf,
   costOf,
   findConflict,
+  rulesOf,
+  withRules,
   type Dates,
   type Period,
   type Person,
+  type YearRules,
 } from './vacation.ts';
 
 const anna: Person = {
   id: 1,
   name: 'Anna',
   color: 0,
-  region: 'NW',
-  workdays: [0, 1, 2, 3, 4],
-  evesFree: false,
-  allowances: { 2027: { days: 30, carryOver: 2.5 } },
+  years: {
+    2027: { days: 30, carryOver: 2.5, region: 'NW', workdays: [0, 1, 2, 3, 4], eves: 'half' },
+  },
 };
+const rules = rulesOf(anna, 2027);
+const annaWith = (change: Partial<YearRules>) => ({ years: { 2027: { ...rules, ...change } } });
 
 const dates = (start: string, end: string, half: Partial<Dates> = {}): Dates => ({
   start,
@@ -45,14 +48,15 @@ describe('costOf', () => {
     // Corpus Christi is on Thursday, 27 May.
     const week = dates('2027-05-24', '2027-05-30');
     expect(costOf(week, anna)).toBe(4);
-    expect(costOf(week, { ...anna, region: 'BE' })).toBe(5);
+    expect(costOf(week, annaWith({ region: 'BE' }))).toBe(5);
   });
 
-  it('counts the eves as half days, or not at all', () => {
+  it('counts the eves as half days, not at all, or as whole days', () => {
     // 24 December is a Friday, as is 31 December.
     const christmas = dates('2027-12-24', '2027-12-31');
     expect(costOf(christmas, anna)).toBe(5);
-    expect(costOf(christmas, { ...anna, evesFree: true })).toBe(4);
+    expect(costOf(christmas, annaWith({ eves: 'free' }))).toBe(4);
+    expect(costOf(christmas, annaWith({ eves: 'work' }))).toBe(6);
   });
 
   it('counts nothing for eves on a weekend', () => {
@@ -60,7 +64,7 @@ describe('costOf', () => {
   });
 
   it('only counts working days of part-time workers', () => {
-    expect(costOf(dates('2027-08-02', '2027-08-15'), { ...anna, workdays: [0, 1, 2] })).toBe(6);
+    expect(costOf(dates('2027-08-02', '2027-08-15'), annaWith({ workdays: [0, 1, 2] }))).toBe(6);
   });
 
   it('counts half first and last days', () => {
@@ -91,19 +95,40 @@ describe('balanceOf', () => {
   });
 });
 
-describe('allowanceOf', () => {
-  it('inherits the days of the closest year before, but no leftover days', () => {
-    const person = {
-      allowances: { 2026: { days: 28, carryOver: 1 }, 2028: { days: 32, carryOver: 3 } },
-    };
-    expect(allowanceOf(person, 2027)).toEqual({ days: 28, carryOver: 0 });
-    expect(allowanceOf(person, 2028)).toEqual({ days: 32, carryOver: 3 });
-    expect(allowanceOf(person, 2030)).toEqual({ days: 32, carryOver: 0 });
-    expect(allowanceOf(person, 2020)).toEqual({ days: 28, carryOver: 0 });
+describe('rulesOf', () => {
+  it('takes over the closest year before, but no leftover days', () => {
+    const at2026 = { ...rules, days: 28, carryOver: 1 };
+    const at2028 = { ...rules, days: 32, carryOver: 3, region: 'BE' as const };
+    const person = { years: { 2026: at2026, 2028: at2028 } };
+    expect(rulesOf(person, 2027)).toEqual({ ...at2026, carryOver: 0 });
+    expect(rulesOf(person, 2028)).toEqual(at2028);
+    expect(rulesOf(person, 2030)).toEqual({ ...at2028, carryOver: 0 });
+    expect(rulesOf(person, 2020)).toEqual({ ...at2026, carryOver: 0 });
+  });
+});
+
+describe('withRules', () => {
+  const turn = dates('2026-12-21', '2027-12-31');
+  const change = { ...rules, region: 'BE' as const, eves: 'free' as const, workdays: [0, 1] };
+
+  it('leaves all earlier years as they were, and applies to later ones', () => {
+    const changed = { years: withRules(anna, 2027, change) };
+    for (const year of [2020, 2025, 2026]) {
+      const whole = dates(`${year}-01-01`, `${year}-12-31`);
+      expect(costOf(whole, changed)).toBe(costOf(whole, anna));
+    }
+    expect(costOf(turn, changed, 2026)).toBe(costOf(turn, anna, 2026));
+    expect(costOf(turn, changed, 2027)).not.toBe(costOf(turn, anna, 2027));
+    expect(rulesOf(changed, 2029)).toMatchObject({ region: 'BE', eves: 'free' });
   });
 
-  it('is 30 days without any entry', () => {
-    expect(allowanceOf({ allowances: {} }, 2027)).toEqual({ days: 30, carryOver: 0 });
+  it('keeps later years with rules of their own', () => {
+    const years = { ...anna.years, 2028: rules };
+    expect(rulesOf({ years: withRules({ years }, 2027, change) }, 2028)).toEqual(rules);
+  });
+
+  it('starts with one year for a new person', () => {
+    expect(withRules({ years: {} }, 2027, rules)).toEqual({ 2027: rules });
   });
 });
 

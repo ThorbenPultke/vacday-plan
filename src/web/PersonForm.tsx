@@ -1,9 +1,12 @@
 import { useState } from 'preact/hooks';
 import { regions, type Region } from '../shared/holidays.ts';
 import {
-  allowanceOf,
   COLORS,
-  type Allowance,
+  DEFAULT_DAYS,
+  eveRules,
+  rulesOf,
+  withRules,
+  type EveRule,
   type Person,
   type PersonInput,
 } from '../shared/vacation.ts';
@@ -22,20 +25,25 @@ interface Props {
 export function PersonForm({ year, person, others, onSave, onDelete }: Props) {
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState(person?.name ?? '');
-  const [region, setRegion] = useState<Region | ''>(person?.region ?? others.at(-1)?.region ?? '');
-  const [workdays, setWorkdays] = useState(person?.workdays ?? [0, 1, 2, 3, 4]);
-  const [evesFree, setEvesFree] = useState(person?.evesFree ?? others.at(-1)?.evesFree ?? false);
+  const last = others.at(-1);
+  const own = person && rulesOf(person, year);
+  // Most people of a household live in the same state.
+  const suggested = own ?? (last && rulesOf(last, year));
+  const [region, setRegion] = useState<Region | ''>(suggested?.region ?? '');
+  const [eves, setEves] = useState<EveRule>(suggested?.eves ?? 'half');
+  const [workdays, setWorkdays] = useState(own?.workdays ?? [0, 1, 2, 3, 4]);
+  const [allowance, setAllowance] = useState({
+    days: own?.days ?? DEFAULT_DAYS,
+    carryOver: own?.carryOver ?? 0,
+  });
   const [color, setColor] = useState(() => {
     if (person) return person.color;
     const taken = new Set(others.map((other) => other.color));
     const free = Array.from({ length: COLORS }, (_, index) => index).find((c) => !taken.has(c));
     return free ?? others.length % COLORS;
   });
-  const [allowance, setAllowance] = useState<Allowance>(() =>
-    allowanceOf(person ?? { allowances: {} }, year),
-  );
 
-  const daysInput = (key: keyof Allowance, label: string) => (
+  const daysInput = (key: keyof typeof allowance, label: string) => (
     <label class="field">
       {label}
       <input
@@ -57,8 +65,8 @@ export function PersonForm({ year, person, others, onSave, onDelete }: Props) {
     event.preventDefault();
     if (!region) return;
     setBusy(true);
-    const allowances = { ...person?.allowances, [year]: allowance };
-    await onSave({ name, color, region, workdays, evesFree, allowances });
+    const rules = { ...allowance, region, workdays, eves };
+    await onSave({ name, color, years: withRules(person ?? { years: {} }, year, rules) });
     setBusy(false);
   }
 
@@ -97,13 +105,22 @@ export function PersonForm({ year, person, others, onSave, onDelete }: Props) {
           ))}
         </select>
       </label>
-      <label class="check">
-        <input type="checkbox" checked={evesFree} onChange={() => setEvesFree(!evesFree)} />
-        <span>
-          {t.evesFree}
-          <small>{t.evesHint}</small>
-        </span>
-      </label>
+      <fieldset>
+        <legend>{t.eves}</legend>
+        <div class="choices">
+          {eveRules.map((value) => (
+            <label key={value} class="check">
+              <input
+                type="radio"
+                name="eves"
+                checked={eves === value}
+                onChange={() => setEves(value)}
+              />
+              <span>{t.eveRules[value]}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
       <fieldset>
         <legend>{t.workdays}</legend>
         <div class="pills">
@@ -118,6 +135,7 @@ export function PersonForm({ year, person, others, onSave, onDelete }: Props) {
           ))}
         </div>
       </fieldset>
+      {person && <small>{t.appliesFrom(year)}</small>}
       <fieldset>
         <legend>{t.color}</legend>
         <div class="swatches">
